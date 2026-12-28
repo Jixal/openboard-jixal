@@ -119,7 +119,11 @@ foreach ($theme in @('light', 'dark')) {
     }
 
     Step 'project overview' {
-        Invoke-Ui 'spacebar-project-WEB'
+        Wait 'sidebar-tree'
+        Invoke-Ui 'sidebar-folder-Other projects'
+        Gone 'sidebar-project-WEB'
+        Invoke-Ui 'sidebar-folder-Other projects'
+        Invoke-Ui 'sidebar-project-WEB'
         Keys 'ctrl+1'
         Wait 'overview-stats'
         Shot 'overview'
@@ -127,12 +131,12 @@ foreach ($theme in @('light', 'dark')) {
 
     Step 'sidebar toggle and shortcut' {
         Invoke-Ui 'titlebar-sidebar-toggle'
-        Gone 'spacebar-project-WEB'
+        Gone 'sidebar-project-WEB'
         if ((Ui get-property 'titlebar-sidebar-toggle' --property Name) -notmatch 'Show sidebar') {
             throw 'The collapsed sidebar should offer Show sidebar'
         }
         Keys 'ctrl+s'
-        Wait 'spacebar-project-WEB'
+        Wait 'sidebar-project-WEB'
         if ((Ui get-property 'titlebar-sidebar-toggle' --property Name) -notmatch 'Hide sidebar') {
             throw 'The pinned sidebar should offer Hide sidebar'
         }
@@ -313,7 +317,7 @@ foreach ($theme in @('light', 'dark')) {
         Invoke-Ui 'titlebar-search'
         Wait 'search-field'
         # The palette covers the project title on a short window, so the click would land on the palette.
-        Click 'spacebar-project-WEB'
+        Click 'sidebar-project-WEB'
         Gone 'search-palette'
     }
 
@@ -522,7 +526,7 @@ foreach ($theme in @('light', 'dark')) {
         Set-UiValue 'new-project-name' 'Garden'
         Shot 'new-project'
         Invoke-Ui 'new-project-create'
-        Wait 'spacebar-project-GAR'
+        Wait 'sidebar-project-GAR'
         $projects = Agent projects
         if (-not (@($projects) | Where-Object { $_.key -eq 'GAR' })) { throw 'GAR is not in the store' }
         Shot 'new-project-created'

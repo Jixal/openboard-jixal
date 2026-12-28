@@ -38,7 +38,44 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     ensure_added_columns,
     ensure_module_archive_and_task_agent,
     add_attachments,
+    add_agent_setup,
+    add_project_chat,
+    add_chat_thread,
 ];
+
+fn add_chat_thread(conn: &Connection) -> Result<(), CoreError> {
+    add_column(conn, "project_chat", "codex_thread_id", "TEXT")
+}
+
+// A transcript belongs to this device. Only the work item and its notes travel.
+fn add_project_chat(conn: &Connection) -> Result<(), CoreError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS project_chat (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id TEXT NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+            agent TEXT NOT NULL, prompt TEXT NOT NULL, started INTEGER NOT NULL,
+            outcome TEXT NOT NULL DEFAULT 'running', reply TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS project_chat_task ON project_chat(task_id,seq);",
+    )?;
+    Ok(())
+}
+
+// Machine-local, like project_repository. Never sent to the change feed or export.
+fn add_agent_setup(conn: &Connection) -> Result<(), CoreError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS project_agent_setup (
+            project_id TEXT PRIMARY KEY REFERENCES project_repository(project_id) ON DELETE CASCADE,
+            link TEXT NOT NULL UNIQUE, settings TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS agent_pending (
+            link TEXT REFERENCES project_agent_setup(link) ON DELETE CASCADE,
+            client TEXT, session TEXT, at INTEGER NOT NULL,
+            PRIMARY KEY(link, client, session)
+        );",
+    )?;
+    Ok(())
+}
 
 pub(crate) const DEFAULT_LANES: [(&str, TaskStatus); 4] = [
     ("Backlog", TaskStatus::Backlog),

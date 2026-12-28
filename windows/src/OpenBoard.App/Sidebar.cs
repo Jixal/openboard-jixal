@@ -19,7 +19,14 @@ public sealed class SidebarView
     private ThemeBackdrop? peekBackdrop;
     private bool floating;
     private readonly Grid pages = new();
-    private readonly Grid spaceBar = new() { Height = 52 };
+    private readonly Grid projectArea = new();
+    private readonly StackPanel treeRows = new() { Margin = new Thickness(8, 0, 8, 8) };
+    private readonly ScrollViewer treeScroll;
+    private readonly ProjectTree tree;
+    private IReadOnlyList<Project>? treeSource;
+    private ProjectTree.Folder? folders;
+    private string? treeSignature;
+    private string? lastSelection;
     private readonly StackPanel homeArea = new() { Margin = new Thickness(8, 4, 8, 4) };
     private readonly SolidColorBrush primaryInk = new();
     private readonly SolidColorBrush secondaryInk = new();
@@ -40,8 +47,11 @@ public sealed class SidebarView
         this.shell = shell;
         Pager = new SidebarPager(shell, this);
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        tree = new ProjectTree(shell.Settings);
+        treeScroll = Ui.Scroll(treeRows).Id("sidebar-tree");
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.SizeChanged += (_, e) => pages.MaxHeight = e.NewSize.Height * 0.49;
         root.Children.Add(homeArea);
         Grid.SetRow(pages, 1);
         pages.Clip = new RectangleGeometry();
@@ -51,13 +61,13 @@ public sealed class SidebarView
             Pager.Width = e.NewSize.Width;
         };
         pages.Background = Ui.Solid(Microsoft.UI.Colors.Transparent);
-        pages.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, e) =>
+        root.AddHandler(UIElement.PointerWheelChangedEvent, new PointerEventHandler((_, e) =>
         {
-            if (!e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift)) Pager.OnWheel(e, pages);
+            if (!e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift)) Pager.OnWheel(e, root);
         }), true);
         root.Children.Add(pages);
-        Grid.SetRow(spaceBar, 2);
-        root.Children.Add(spaceBar);
+        Grid.SetRow(projectArea, 2);
+        root.Children.Add(projectArea);
         host.Children.Add(root);
         root.Id("sidebar");
     }
@@ -149,7 +159,10 @@ public sealed class SidebarView
         {
             RenderHome();
             Pager.RenderPages(pages);
-            RenderSpaceBar();
+            pages.Visibility = Model.Destination.IsHome && Model.ProjectDraft is null &&
+                Model.RenamingProjectId is null && Model.ThemeEditorProjectId is null && Model.IconEditorProjectId is null &&
+                Pager.NeighborId is null && Model.Projects.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+            RenderProjectTree(dark);
         }
         finally
         {
@@ -177,7 +190,7 @@ public sealed class SidebarView
 
     private string? ComputeSignature(bool dark)
     {
-        if (Model.ProjectDraft is not null) return null;
+        if (Model.ProjectDraft is not null || treeSource != Model.Projects) return null;
         var currentId = Pager.TargetId ?? Pager.CurrentId(Model);
         var folded = shell.Settings.String(SettingKey.FoldedSidebarSections);
         var showPlanning = shell.Settings.Bool(SettingKey.SidebarShowsPlanning);
@@ -266,7 +279,7 @@ public sealed class SidebarView
         var project = id is null ? null : Model.ProjectWithId(id);
         if (project is null)
         {
-            return Ui.Unavailable("", "No Projects", "Projects show here one at a time.",
+            return Ui.Unavailable("", "No Projects", "Create your first project to get started.",
                 Ui.Button("New Project", Model.BeginNewProject, accent: true).Id("sidebar-new-project"));
         }
         var column = new StackPanel { Margin = new Thickness(8, 0, 8, 12) };
@@ -467,9 +480,9 @@ public sealed class SidebarView
     }
 
 
-    private void EnableProjectDrag(StackPanel dots, Button button, string projectId)
+    private void EnableProjectDrag(StackPanel rows, Button button, string projectId)
     {
-        // Buttons capture the pointer for a click. Take over only after a horizontal drag.
+        // Buttons capture the pointer for a click. Take over only after a vertical drag.
         uint? pressed = null;
         double start = 0;
         Button? target = null;
@@ -481,20 +494,20 @@ public sealed class SidebarView
         }
         button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
-            var point = e.GetCurrentPoint(dots);
+            var point = e.GetCurrentPoint(rows);
             if (!point.Properties.IsLeftButtonPressed) return;
             pressed = point.PointerId;
-            start = point.Position.X;
+            start = point.Position.Y;
         }), true);
         button.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
         {
             if (pressed != e.Pointer.PointerId) return;
-            var point = e.GetCurrentPoint(dots);
+            var point = e.GetCurrentPoint(rows);
             if (!point.Properties.IsLeftButtonPressed) { Reset(); return; }
-            if (target is null && !DotDrag.Starts(start, point.Position.X)) return;
-            var buttons = dots.Children.OfType<Button>().ToList();
-            var index = DotDrag.Target(buttons.Select(dot => ((double)dot.ActualOffset.X, dot.ActualWidth)).ToList(),
-                dots.ActualHeight, point.Position.X, point.Position.Y);
+            if (target is null && !ProjectRowDrag.Starts(start, point.Position.Y)) return;
+            var buttons = rows.Children.OfType<Button>().ToList();
+            var index = ProjectRowDrag.Target(buttons.Select(row => ((double)row.ActualOffset.Y, row.ActualHeight)).ToList(),
+                rows.ActualWidth, point.Position.X, point.Position.Y);
             var next = index < 0 ? null : buttons[index];
             if (target == next) return;
             if (target is not null) target.BorderBrush = Ui.Transparent;
@@ -507,89 +520,135 @@ public sealed class SidebarView
             var drop = target;
             Reset();
             if (drop is null || drop == button) return;
-            var index = dots.Children.IndexOf(drop);
+            var index = Model.Projects.ToList().FindIndex(p => p.Id == (string)drop.Tag);
             if (index >= 0) Model.MoveProject(projectId, index);
         }), true);
         button.PointerCanceled += (_, _) => Reset();
         // A release ends the capture too, so its own handler goes first.
-        button.PointerCaptureLost += (_, _) => dots.DispatcherQueue.TryEnqueue(Reset);
+        button.PointerCaptureLost += (_, _) => rows.DispatcherQueue.TryEnqueue(Reset);
     }
 
-    private void RenderSpaceBar()
+    public void RefreshFolders()
     {
-        spaceBar.Children.Clear();
-        spaceBar.ColumnDefinitions.Clear();
-        spaceBar.Padding = new Thickness(4, 2, 4, 6);
-        spaceBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        spaceBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        spaceBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        listButton = Ui.IconButton("", "All projects (Ctrl+P)", Model.ShowProjectList, 15).Id("spacebar-list");
-        listButton.Foreground = secondaryInk;
-        listButton.Margin = new Thickness(6, 0, 0, 0);
-        listButton.VerticalAlignment = VerticalAlignment.Center;
-        spaceBar.Children.Add(listButton);
-
-        var dots = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var current = Pager.TargetId ?? Pager.CurrentId(Model);
-        foreach (var project in Model.Projects)
-        {
-            var isCurrent = project.Id == current;
-            var targetProject = project;
-            FrameworkElement DotGraphic() => new Microsoft.UI.Xaml.Shapes.Ellipse
-            {
-                Width = 6,
-                Height = 6,
-                Fill = tertiaryInk,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var content = isCurrent
-                ? Parts.ProjectIcon(targetProject, 15, dotWhenEmpty: true, foreground: primaryInk)
-                : DotGraphic();
-            var button = new Button
-            {
-                Content = content,
-                Width = 32,
-                Height = 32,
-                Padding = new Thickness(0),
-                Background = isCurrent ? subtleFill : Ui.Transparent,
-                BorderBrush = Ui.Transparent,
-                CornerRadius = new CornerRadius(16),
-            }.Tip(project.Name).Id($"spacebar-project-{project.Key}", project.Name);
-            if (!isCurrent)
-            {
-                button.PointerEntered += (_, _) =>
-                    button.Content = Parts.ProjectIcon(targetProject, 15, dotWhenEmpty: true, foreground: secondaryInk);
-                button.PointerExited += (_, _) =>
-                    button.Content = DotGraphic();
-            }
-            var id = project.Id;
-            EnableProjectDrag(dots, button, id);
-            button.Click += (_, _) => Pager.Show(id, Model);
-            button.ContextFlyout = Parts.ProjectMenu(shell, project);
-            dots.Children.Add(button);
-        }
-        var scroller = new ScrollViewer
-        {
-            Content = dots,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
-            HorizontalScrollMode = ScrollMode.Enabled,
-            VerticalScrollMode = ScrollMode.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            MaxWidth = 4 * 38 + 8,
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        Grid.SetColumn(scroller, 1);
-        spaceBar.Children.Add(scroller);
-        var add = Ui.IconButton("", "New project (Ctrl+Shift+N)", Model.BeginNewProject, 15).Id("spacebar-new-project");
-        add.Foreground = secondaryInk;
-        add.Margin = new Thickness(0, 0, 6, 0);
-        add.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(add, 2);
-        spaceBar.Children.Add(add);
-        var index = Model.Projects.ToList().FindIndex(project => project.Id == current);
-        if (index > 3) scroller.Loaded += (_, _) => scroller.ChangeView((index - 3) * 38, null, null, true);
+        treeSource = null;
+        lastSidebarKey = treeSignature = null;
+        shell.Invalidate();
     }
 
+    public async Task MoveToFolder(Project project)
+    {
+        var input = new TextBox
+        {
+            Header = "Sidebar folder", Text = tree.Choice(project.Id),
+            PlaceholderText = "Work / Design", MaxLength = 100,
+        }.Id("sidebar-folder-name");
+        var dialog = new ContentDialog
+        {
+            Title = $"Organize {project.Name}",
+            Content = Ui.Column(8, input, Ui.Text("Enter a new or existing folder. Use / for subfolders or leave blank for automatic grouping. Your files stay where they are.",
+                13, brush: Ui.TextSecondary, wrap: true)),
+            PrimaryButtonText = "Save", CloseButtonText = "Cancel",
+        };
+        dialog.PrimaryButtonClick += (_, e) =>
+        {
+            if (ProjectTree.Normalize(input.Text).Count(c => c == '/') < 3) return;
+            input.Header = "Choose up to three folder levels";
+            e.Cancel = true;
+        };
+        if (await shell.ShowDialog(dialog) != ContentDialogResult.Primary) return;
+        tree.Move(project.Id, input.Text);
+        lastSelection = null;
+        RefreshFolders();
+    }
+
+    private void RenderProjectTree(bool dark)
+    {
+        var selected = Model.Destination.ProjectId;
+        var signature = $"{selected}|{dark}|{Ui.AccentColor}";
+        if (treeSource != Model.Projects)
+        {
+            treeSource = Model.Projects;
+            folders = tree.Build(treeSource, p => Model.Attempt(() => Model.Store.Repository(p.Id)) ?? "");
+            treeSignature = null;
+        }
+        if (treeSignature == signature) return;
+        treeSignature = signature;
+        var reveal = selected is not null && selected != lastSelection;
+        lastSelection = selected;
+        treeRows.Children.Clear();
+        projectArea.Children.Clear();
+        projectArea.RowDefinitions.Clear();
+        projectArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        projectArea.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        listButton = Ui.IconButton("\uE8FD", "All projects (Ctrl+P)", Model.ShowProjectList, 15).Id("spacebar-list");
+        var add = Ui.IconButton("\uE710", "New project (Ctrl+Shift+N)", Model.BeginNewProject, 15).Id("spacebar-new-project");
+        listButton.Foreground = add.Foreground = secondaryInk;
+        var heading = Ui.Columns("*,auto,auto", Ui.Text($"Projects  {Model.Projects.Count}", 13, FontWeights.SemiBold, secondaryInk),
+            listButton, add).Margin(18, 4, 8, 4);
+        projectArea.Children.Add(heading);
+        Grid.SetRow(treeScroll, 1);
+        projectArea.Children.Add(treeScroll);
+        foreach (var folder in folders!.Children) AddFolder(treeRows, folder, 0);
+
+        void AddFolder(StackPanel parent, ProjectTree.Folder folder, int depth)
+        {
+            var contains = selected is not null && folder.Contains(selected);
+            if (reveal && contains && tree.IsFolded(folder.Path)) tree.Toggle(folder.Path);
+            var closed = tree.IsFolded(folder.Path);
+            var body = new StackPanel { Visibility = closed ? Visibility.Collapsed : Visibility.Visible };
+            var arrow = Ui.Icon(closed ? "\uE76C" : "\uE70D", 10, secondaryInk);
+            var header = new Button
+            {
+                Content = Ui.Columns("auto,auto,*,auto", arrow.Margin(0, 0, 8, 0),
+                    Ui.Icon("\uE8B7", 15, contains ? Ui.Accent : secondaryInk).Margin(0, 0, 8, 0),
+                    Ui.Text(folder.Name, 13, FontWeights.SemiBold, primaryInk), Ui.Caption(folder.Count.ToString(), secondaryInk)),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                Background = Ui.Transparent, BorderThickness = new Thickness(0), Height = 34,
+                Padding = new Thickness(10 + depth * 12, 0, 12, 0),
+            }.Id($"sidebar-folder-{folder.Path}", folder.Name).Tip(folder.Path);
+            void Describe() => Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(header, closed ? "Collapsed" : "Expanded");
+            Describe();
+            header.Click += (_, _) =>
+            {
+                tree.Toggle(folder.Path);
+                closed = !closed;
+                arrow.Glyph = closed ? "\uE76C" : "\uE70D";
+                body.Visibility = closed ? Visibility.Collapsed : Visibility.Visible;
+                Describe();
+            };
+            parent.Children.Add(header);
+            parent.Children.Add(body);
+            var rows = new StackPanel { Margin = new Thickness(14 + depth * 12, 0, 0, 3) };
+            body.Children.Add(rows);
+            foreach (var project in folder.Projects)
+            {
+                var active = project.Id == selected;
+                var button = (Button)NavItem("", project.Name, active, () => Pager.Show(project.Id, Model),
+                    $"sidebar-project-{project.Key}", icon: Parts.ProjectIcon(project, 15, foreground: primaryInk));
+                button.Tag = project.Id;
+                button.Tip($"{project.Name} ({project.Key})");
+                button.Height = 32;
+                button.BorderThickness = new Thickness(1);
+                button.BorderBrush = Ui.Transparent;
+                button.ContextFlyout = Parts.ProjectMenu(shell, project);
+                EnableProjectDrag(rows, button, project.Id);
+                rows.Children.Add(button);
+                if (active && reveal) button.Loaded += (_, _) => button.DispatcherQueue.TryEnqueue(() =>
+                {
+                    // Opening a project also resizes the tree to make room for its tabs.
+                    // Reveal the whole row after the new viewport has been measured.
+                    if (!button.IsLoaded || button.ActualHeight == 0 || Model.Destination.ProjectId != project.Id) return;
+                    var y = button.TransformToVisual(treeRows).TransformPoint(default).Y;
+                    var top = treeScroll.VerticalOffset;
+                    var height = treeScroll.ViewportHeight;
+                    if (y < top || y + button.ActualHeight > top + height)
+                        treeScroll.ChangeView(null, Math.Clamp(y - (height - button.ActualHeight) / 2,
+                            0, treeScroll.ScrollableHeight), null, true);
+                });
+            }
+            foreach (var child in folder.Children) AddFolder(body, child, depth + 1);
+        }
+    }
 
     private string? RequestedFlyoutKey()
     {
@@ -617,7 +676,7 @@ public sealed class SidebarView
         else if (Model.IsShowingProjectList && listButton is not null)
         {
             var anchor = listButton;
-            build = () => (anchor, ProjectList.Build(shell), FlyoutPlacementMode.TopEdgeAlignedLeft);
+            build = () => (anchor, ProjectList.Build(shell), FlyoutPlacementMode.RightEdgeAlignedTop);
         }
         if (key == openFlyoutKey) return;
         if (openFlyout is not null)

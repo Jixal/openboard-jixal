@@ -7,6 +7,8 @@ struct ProjectSettingsView: View {
     let model: AppModel
     @ViewState private var draft: Project
     @ViewState private var repositoryPath = ""
+    @ViewState private var codex = false
+    @ViewState private var claude = false
     @ViewState private var newLabelName = ""
     @ViewState private var newLabelColor = "blue"
     /// Label names as typed, by label id. Save writes the ones that changed.
@@ -16,7 +18,10 @@ struct ProjectSettingsView: View {
     init(model: AppModel, project: Project) {
         self.model = model
         _draft = State(initialValue: project)
-        _repositoryPath = State(initialValue: (try? model.store.projectRepository(projectId: project.id)) ?? "")
+        let folder = try? model.store.projectFolder(projectId: project.id)
+        _repositoryPath = State(initialValue: folder?.path ?? "")
+        _codex = State(initialValue: folder?.path.isEmpty == true || folder?.codex == true)
+        _claude = State(initialValue: folder?.path.isEmpty == true || folder?.claude == true)
     }
 
     private var labels: [TaskLabel] {
@@ -45,14 +50,16 @@ struct ProjectSettingsView: View {
                         .lineLimit(2...4)
                 }
 
-                Section("Git repository") {
-                    TextField("Local path", text: $repositoryPath, prompt: Text("/path/to/repository"))
+                Section("Project folder") {
+                    TextField("Local path", text: $repositoryPath, prompt: Text("/path/to/project"))
                     HStack {
                         Button("Choose Folder…", action: chooseRepository)
                         Spacer()
                         Button("Unlink") { repositoryPath = "" }.disabled(repositoryPath.isEmpty)
                     }
-                    Text("Commit IDs resolve against this working tree. Git supplies the full hash and read-only committer timestamp.")
+                    Toggle("Set up Codex", isOn: $codex).disabled(repositoryPath.isEmpty)
+                    Toggle("Set up Claude Code", isOn: $claude).disabled(repositoryPath.isEmpty)
+                    Text("Git roots support commit links. Save adds MCP access to your board, instructions and progress hooks for selected tools. Files can contain local paths. Reopen each client and review trust prompts. Unlink removes OpenBoard’s setup.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
@@ -133,7 +140,7 @@ struct ProjectSettingsView: View {
         }
         guard model.saveProjectSettings(
             draft, labels: renamed, newLabelName: newLabelName, newLabelColor: newLabelColor,
-            repository: repositoryPath.isEmpty ? nil : repositoryPath)
+            repository: nil, folder: ProjectFolder(path: repositoryPath, codex: codex, claude: claude))
         else { return false }
         labelNames = [:]
         newLabelName = ""

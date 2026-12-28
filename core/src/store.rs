@@ -18,6 +18,7 @@ use crate::search::{SearchIndex, SearchResults};
 use crate::transfer::{self, BundleSummary, ImportMode, ImportSummary};
 
 pub const IN_MEMORY: &str = ":memory:";
+mod chat;
 
 #[derive(uniffi::Object)]
 pub struct ProjectStore {
@@ -136,18 +137,26 @@ impl ProjectStore {
         let repository = repository_path(repository)?;
         let mut connection = self.connection();
         let transaction = db::write(&mut connection)?;
-        let saved = updated_project(&transaction, project)?;
-        for label in labels {
-            if db::label(&transaction, &label.id)?.project_id != saved.id {
-                return Err(CoreError::invalid("A label can only be saved with its own project."));
-            }
-            updated_label(&transaction, label)?;
-        }
-        if !new_label_name.trim().is_empty() {
-            new_label(&transaction, saved.id.clone(), &new_label_name, new_label_color)?;
-        }
+        let saved = edit_settings(&transaction, project, labels, new_label_name, new_label_color)?;
         linked_repository(&transaction, &saved.id, repository)?;
         transaction.commit()?;
+        Ok(saved)
+    }
+
+    /// The Mac sheet saves folder setup and project edits together.
+    pub fn save_project_with_folder(
+        &self,
+        project: Project,
+        labels: Vec<TaskLabel>,
+        new_label_name: String,
+        new_label_color: String,
+        folder: crate::ProjectFolder,
+        executable: String,
+    ) -> Result<Project, CoreError> {
+        let mut connection = self.connection();
+        let transaction = db::write(&mut connection)?;
+        let saved = edit_settings(&transaction, project, labels, new_label_name, new_label_color)?;
+        crate::agent_setup::save(transaction, &saved, folder, executable)?;
         Ok(saved)
     }
 
@@ -388,41 +397,7 @@ impl ProjectStore {
         let mut connection = self.connection();
         let transaction = db::write(&mut connection)?;
         let lane = db::lane(&transaction, &lane_id)?;
-        let mut order = db::task_ids_in_lane(&transaction, &lane.id)?;
-        let task = TaskItem {
-            id: db::new_id(),
-            number: db::take_task_number(&transaction, &lane.project_id)?,
-            project_id: lane.project_id,
-            lane_id: lane.id,
-            title,
-            notes: String::new(),
-            status: TaskStatus::Todo,
-            priority: Priority::NoPriority,
-            due_date: None,
-            sort_order: 0,
-            created_at: db::now_millis(),
-            completed_at: None,
-            commit_id: None,
-            commit_date: None,
-            label_ids: Vec::new(),
-            kind: TaskKind::Task,
-            cycle_id: None,
-            module_id: None,
-            archived_at: None,
-            agent: String::new(),
-            agent_session: AgentSession::None,
-            agent_claim: String::new(),
-        }
-        .with_status(lane.status);
-        if at_top {
-            order.insert(0, task.id.clone());
-        } else {
-            order.push(task.id.clone());
-        }
-        db::upsert_task(&transaction, &task)?;
-        db::set_task_order(&transaction, &order)?;
-        record(&transaction, &task.id, "created", "", &lane.name, &self.current_actor())?;
-        let created = db::task(&transaction, &task.id)?;
+        let created = insert_task(&transaction, lane, title, at_top, &self.current_actor())?;
         transaction.commit()?;
         Ok(created)
     }
@@ -782,38 +757,7 @@ impl ProjectStore {
         let claim = claim.map(|key| normalize_claim_key(&key)).transpose()?;
         let mut connection = self.connection();
         let transaction = db::write(&mut connection)?;
-        let task = db::task(&transaction, &id)?;
-        let name = task_name(&transaction, &task);
-        if task.archived_at.is_some() {
-            return Err(CoreError::invalid(format!("{name} is archived. Restore it before claiming it.")));
-        }
-        if task.status == TaskStatus::Done {
-            return Err(CoreError::invalid(format!("{name} is done. Move it back to a lane before claiming it.")));
-        }
-        let own = task.agent_session.holds() && task.agent == agent && holds_key(&task, claim.as_deref());
-        if task.agent_session.holds() && !own && !force {
-            let holder = if task.agent == agent { format!("another {agent} session") } else { task.agent.clone() };
-            return Err(CoreError::invalid(format!(
-                "{name} is held by {holder} ({}). Pick another task, or pass force to take it over.",
-                task.agent_session.as_str()
-            )));
-        }
-        if own && task.agent_session == AgentSession::Working && task.status == TaskStatus::Doing {
-            return Ok(task);
-        }
-        let key = match (own, claim) {
-            (true, _) if !task.agent_claim.is_empty() => task.agent_claim.clone(),
-            (_, Some(key)) => key,
-            _ => db::new_id(),
-        };
-        let actor = self.current_actor();
-        set_agent(&transaction, &task, &agent, AgentSession::Working, &key, &actor)?;
-        if task.status != TaskStatus::Doing {
-            let lane = db::first_lane_with_status(&transaction, &task.project_id, TaskStatus::Doing)?
-                .ok_or_else(|| CoreError::invalid(format!("{name}'s project has no In Progress lane.")))?;
-            move_task(&transaction, &id, &lane.id, 0, &actor)?;
-        }
-        let claimed = db::task(&transaction, &id)?;
+        let claimed = claim_task_in(&transaction, &id, agent, claim, force, &self.current_actor())?;
         transaction.commit()?;
         Ok(claimed)
     }
@@ -1464,6 +1408,92 @@ impl ProjectStore {
     }
 }
 
+fn insert_task(
+    transaction: &Connection,
+    lane: Lane,
+    title: String,
+    at_top: bool,
+    actor: &str,
+) -> Result<TaskItem, CoreError> {
+    let mut order = db::task_ids_in_lane(transaction, &lane.id)?;
+    let task = TaskItem {
+        id: db::new_id(),
+        number: db::take_task_number(transaction, &lane.project_id)?,
+        project_id: lane.project_id,
+        lane_id: lane.id,
+        title,
+        notes: String::new(),
+        status: TaskStatus::Todo,
+        priority: Priority::NoPriority,
+        due_date: None,
+        sort_order: 0,
+        created_at: db::now_millis(),
+        completed_at: None,
+        commit_id: None,
+        commit_date: None,
+        label_ids: Vec::new(),
+        kind: TaskKind::Task,
+        cycle_id: None,
+        module_id: None,
+        archived_at: None,
+        agent: String::new(),
+        agent_session: AgentSession::None,
+        agent_claim: String::new(),
+    }
+    .with_status(lane.status);
+    if at_top {
+        order.insert(0, task.id.clone());
+    } else {
+        order.push(task.id.clone());
+    }
+    db::upsert_task(transaction, &task)?;
+    db::set_task_order(transaction, &order)?;
+    record(transaction, &task.id, "created", "", &lane.name, actor)?;
+    db::task(transaction, &task.id)
+}
+
+fn claim_task_in(
+    transaction: &Connection,
+    id: &str,
+    agent: String,
+    claim: Option<String>,
+    force: bool,
+    actor: &str,
+) -> Result<TaskItem, CoreError> {
+    let task = db::task(transaction, id)?;
+    let name = task_name(transaction, &task);
+    if task.archived_at.is_some() {
+        return Err(CoreError::invalid(format!("{name} is archived. Restore it before claiming it.")));
+    }
+    if task.status == TaskStatus::Done {
+        return Err(CoreError::invalid(format!("{name} is done. Move it back to a lane before claiming it.")));
+    }
+    let own = task.agent_session.holds() && task.agent == agent && holds_key(&task, claim.as_deref());
+    if task.agent_session.holds() && !own && !force {
+        let holder = if task.agent == agent { format!("another {agent} session") } else { task.agent.clone() };
+        return Err(CoreError::invalid(format!(
+            "{name} is held by {holder} ({}). Pick another task, or pass force to take it over.",
+            task.agent_session.as_str()
+        )));
+    }
+    if own && task.agent_session == AgentSession::Working && task.status == TaskStatus::Doing {
+        return Ok(task);
+    }
+    let key = match (own, claim) {
+        (true, _) if !task.agent_claim.is_empty() => task.agent_claim.clone(),
+        (_, Some(key)) => key,
+        _ => db::new_id(),
+    };
+
+    set_agent(transaction, &task, &agent, AgentSession::Working, &key, actor)?;
+    if task.status != TaskStatus::Doing {
+        let lane = db::first_lane_with_status(transaction, &task.project_id, TaskStatus::Doing)?
+            .ok_or_else(|| CoreError::invalid(format!("{name}'s project has no In Progress lane.")))?;
+        move_task(transaction, id, &lane.id, 0, actor)?;
+    }
+    db::task(transaction, id)
+}
+
 fn task_key(connection: &Connection, task: &TaskItem) -> String {
     db::project(connection, &task.project_id)
         .map(|project| format!("{}-{}", project.key, task.number))
@@ -1885,13 +1915,48 @@ fn updated_project(connection: &Connection, project: Project) -> Result<Project,
     Ok(updated)
 }
 
+fn edit_settings(
+    conn: &Connection,
+    project: Project,
+    labels: Vec<TaskLabel>,
+    name: String,
+    color: String,
+) -> Result<Project, CoreError> {
+    let saved = updated_project(conn, project)?;
+    for label in labels {
+        if db::label(conn, &label.id)?.project_id != saved.id {
+            return Err(CoreError::invalid("A label can only be saved with its own project."));
+        }
+        updated_label(conn, label)?;
+    }
+    if !name.trim().is_empty() {
+        new_label(conn, saved.id.clone(), &name, color)?;
+    }
+    Ok(saved)
+}
+
 /// A repository path as typed, checked to be a Git repository; empty is none.
 fn repository_path(path: Option<String>) -> Result<Option<String>, CoreError> {
     path.filter(|p| !p.trim().is_empty()).map(|p| crate::git::repository(p.trim())).transpose()
 }
 
 /// Links a project to a checked repository path, or unlinks it when there is none.
-fn linked_repository(connection: &Connection, project_id: &str, path: Option<String>) -> Result<(), CoreError> {
+pub(crate) fn linked_repository(
+    connection: &Connection,
+    project_id: &str,
+    path: Option<String>,
+) -> Result<(), CoreError> {
+    // Legacy repository calls (including MCP) may not orphan a managed installation.
+    if connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM project_agent_setup JOIN project_repository USING(project_id)
+         WHERE project_id=?1 AND path IS NOT ?2)",
+        rusqlite::params![project_id, path],
+        |r| r.get::<_, bool>(0),
+    )? {
+        return Err(CoreError::invalid(
+            "Change this linked folder in Project Folder or with openboard folder so its agent settings are updated too.",
+        ));
+    }
     if let Some(path) = path {
         connection.execute("INSERT INTO project_repository(project_id, path) VALUES (?1, ?2) ON CONFLICT(project_id) DO UPDATE SET path=excluded.path", [project_id, path.as_str()])?;
     } else {

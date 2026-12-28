@@ -449,7 +449,7 @@ impl App {
         let mut names: Vec<String> = std::fs::read_dir(&folder)
             .map(|entries| entries.flatten().filter_map(|e| e.file_name().into_string().ok()).collect())
             .unwrap_or_default();
-        names.retain(|name| name.ends_with(".json"));
+        names.retain(|name| is_backup_name(name));
         if names.iter().any(|name| name.starts_with(&format!("OpenBoard {}", ui::today()))) || !self.write_backup("") {
             return;
         }
@@ -457,6 +457,24 @@ impl App {
         for old in names.iter().rev().skip(13) {
             let _ = std::fs::remove_file(folder.join(old));
         }
+    }
+}
+
+// Daily exports and the safety copy made before a replace import share the retention limit.
+fn is_backup_name(name: &str) -> bool {
+    let Some(stem) = name.strip_prefix("OpenBoard ").and_then(|s| s.strip_suffix(".json")) else {
+        return false;
+    };
+    let day = stem.strip_suffix(" before import").unwrap_or(stem);
+    ui::parse_day(day).and_then(|date| date.format("%Y-%m-%d").ok()).is_some_and(|text| text.as_str() == day)
+}
+
+#[test]
+fn retention_only_counts_our_exports() {
+    assert!(is_backup_name("OpenBoard 2026-03-21.json"));
+    assert!(is_backup_name("OpenBoard 2026-03-21 before import.json"));
+    for name in ["notes.json", "OpenBoard settings.json", "OpenBoard 2026-03-21 notes.json"] {
+        assert!(!is_backup_name(name));
     }
 }
 

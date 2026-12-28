@@ -352,6 +352,53 @@ pub fn edit_project(app: &A, project: Option<Project>) {
     window.present();
 }
 
+fn project_folder(app: &A, project: &Project) {
+    let Some(current) = app.act(app.store.project_folder(project.id.clone())) else { return };
+    let (window, body) = modal(app, "Project Folder", 480);
+    let path = gtk::Entry::new();
+    path.set_text(&current.path);
+    path.set_placeholder_text(Some("/path/to/project"));
+    path.set_hexpand(true);
+    let row = ui::hbox(8);
+    row.append(&path);
+    let (weak, entry) = (window.downgrade(), path.clone());
+    row.append(&ui::text_button("Browse…", "pill", move || {
+        let Some(parent) = weak.upgrade() else { return };
+        let entry = entry.clone();
+        gtk::FileDialog::new().select_folder(Some(&parent), gio::Cancellable::NONE, move |file| {
+            if let Some(dir) = file.ok().and_then(|f| f.path()) {
+                entry.set_text(&dir.to_string_lossy());
+            }
+        });
+    }));
+    body.append(&row);
+    let codex = gtk::CheckButton::with_label("Set up Codex");
+    let claude = gtk::CheckButton::with_label("Set up Claude Code");
+    codex.set_active(current.path.is_empty() || current.codex);
+    claude.set_active(current.path.is_empty() || current.claude);
+    body.append(&codex);
+    body.append(&claude);
+    let info = ui::lbl(
+        "Save adds MCP access to your board, instructions and progress hooks. Files can contain local paths. Reopen each client and review trust prompts. Clear the path to unlink and remove OpenBoard’s setup.",
+        "dim",
+    );
+    info.set_wrap(true);
+    info.set_max_width_chars(55);
+    body.append(&info);
+    let (a, id, weak) = (app.clone(), project.id.clone(), window.downgrade());
+    body.append(&buttons(&window, "Save", move || {
+        let exe = std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned();
+        let result =
+            a.store.set_project_folder(id.clone(), path.text().to_string(), codex.is_active(), claude.is_active(), exe);
+        if a.act(result).is_some()
+            && let Some(window) = weak.upgrade()
+        {
+            window.close();
+        }
+    }));
+    window.present();
+}
+
 /// The one project menu, for the page header and a right-click on a project in the bottom bar.
 pub fn project_items(app: &A, project: &Project) -> Vec<Item> {
     let mut items = Vec::new();
@@ -364,6 +411,8 @@ pub fn project_items(app: &A, project: &Project) -> Vec<Item> {
     items.push(ui::item("Edit Theme…", move || edit_theme(&a, &p)));
     let (a, p) = (app.clone(), project.clone());
     items.push(ui::item("Project Settings…", move || edit_project(&a, Some(p.clone()))));
+    let (a, p) = (app.clone(), project.clone());
+    items.push(ui::item("Project Folder…", move || project_folder(&a, &p)));
     let (at, count) = {
         let s = app.st.borrow();
         (s.projects.iter().position(|p| p.id == project.id).unwrap_or(0), s.projects.len())

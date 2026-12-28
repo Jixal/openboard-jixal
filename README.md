@@ -68,6 +68,89 @@ cards show which agent holds it. The app shows each change within a second. See
 
 Try it with test data: File › Import… and pick `samples/sample-data.json`.
 
+## Connect Codex and Claude Code
+
+Open **Project Folder…** in the project menu on Windows or Linux, or **Project Settings → Project folder**
+on Mac. Choose the folder you open in your coding tool. Both clients are selected on a first link.
+Uncheck either to skip it. For an existing Git link, select the clients you want and save.
+Ordinary folders work too. Commit links require the root of a Git working tree.
+
+Save, reopen the folder in each client and review its trust and MCP prompts. Only enable
+this for trusted projects. The MCP server can read and update the whole local board.
+OpenBoard uses its bundled command directly. You don't have to add it to PATH.
+
+| Client | Project instructions | MCP server | Progress hooks |
+|---|---|---|---|
+| Codex | `AGENTS.md` | `.codex/config.toml` | `.codex/hooks.json` |
+| Claude Code | `CLAUDE.md` | `.mcp.json` | `.claude/settings.local.json` |
+
+The start hook supplies the project key. Instructions ask the agent to check tasks, claim work,
+and record progress, decisions and handovers. After an edit made through a supported file tool,
+a stop hook asks once for an update if it saw no matching OpenBoard MCP write. Shell-only edits,
+discussion without file changes and interrupted sessions rely on the agent following instructions.
+Hooks keep a temporary session ID and timestamp for pending edits. They do not save chat transcripts.
+
+Save again to repair missing entries or refresh paths after moving OpenBoard. Clear a checkbox
+to remove that client's setup, or clear the path to unlink both before moving or deleting the project.
+OpenBoard merges its own entries and refuses conflicts. JSON formatting can change.
+Review your Git diff before sharing these files. They can contain local executable and database paths.
+
+For nested project folders, the nearest linked folder owns the session. Parent hooks stay silent
+inside a child project. Client approval is separate for each trusted folder.
+
+### Register a project from Claude Code on Windows
+
+With a local build, open Claude Code in the project root. Ask it to check the current projects
+using `dist\current\bin\openboard.exe projects`. Check for renamed or relocated projects too.
+Claude can run this PowerShell command from the project folder, using the actual path to OpenBoard.
+
+```powershell
+& 'C:\path\to\OpenBoard\windows\connect-project.ps1' -Name 'My project' -Key MYAPP
+```
+
+Review the preview and repeat with `-Apply` to create or reuse the project and set up both clients.
+The helper checks active project names, keys and paths. It refuses conflicting matches. If setup fails
+after creating a project, correct the conflict and repeat with the same name and key.
+Reopen the folder, review the MCP and hook prompts, then ask Claude to compare `list_tasks` with
+your project notes and add missing tasks. MCP does not discover previous chats or create projects.
+
+### Project Chat on Windows
+
+Install the native Codex or Claude Code CLI and sign in through the CLI with your subscription.
+OpenBoard looks in `~/.local/bin`, on PATH and, for Codex, in the installed Windows app package.
+Open **Project Folder…** and enable the clients you use. If you moved to a new build, save the
+folder again so hooks and MCP use its matching command. Back up the board before upgrading.
+The chat schema requires the new app and CLI.
+
+Open **Chat** (Ctrl+5), select the agent and press **Send task** or Ctrl+Enter. The agent can
+edit files in the linked folder. Use only a trusted project. OpenBoard checks sign-in before
+creating and claiming an In Progress task. Use **Stop** to interrupt the local process.
+Partial edits remain. Review the work before marking the task done.
+
+**Open in Codex** opens the linked thread in Codex Desktop. **Continue** selects the original
+agent. With Codex selected, sending a follow-up resumes that exact thread, including work done
+in Codex Desktop. OpenBoard keeps thread IDs on this computer. It can recover older links from
+local Codex session logs when a single launch matches the folder, task, request and start time.
+If the thread is unavailable, choose a different reply or **New task**. OpenBoard never uses
+the most recent unrelated thread. New tasks start fresh. Claude Code uses up to six previous
+exchanges (24,000 characters) from the task. Switching agents can share this context with them.
+
+OpenBoard uses `codex exec` or `claude -p`. It removes inherited provider credentials and requests
+subscription login. There is no API fallback, automatic retry or switch to another agent.
+If verification fails, check `codex login status` or `claude auth status` and update the CLI.
+Your provider's included limits, extra usage and credit settings still apply.
+Chat runs with restricted CLI configuration. Claude dispatch skips settings sources and MCP
+auto-discovery. OpenBoard records the request and reply directly, independently of progress hooks.
+
+Chat shows the latest 100 exchanges on unarchived tasks on this computer. Requests and replies
+also become ordinary task notes, included in board exports and any configured board sync.
+Keep secrets out of messages. After an unexpected shutdown, check for remaining processes and
+partial edits before releasing a stale claim from the task panel.
+
+The equivalent terminal commands are `openboard folder WEB "/path/to/project"` for both clients,
+`openboard folder WEB "/path/to/project" --agents codex` for Codex alone, and
+`openboard folder WEB ""` to unlink. Other choices are `claude` and `none`.
+
 ## macOS
 
 **Download** the [latest DMG](https://github.com/igorsyrbu/openboard/releases/latest/download/OpenBoard.dmg),
@@ -134,20 +217,26 @@ Windows `.exe` from WSL avoids both issues and talks directly to the Windows app
 
 ### Build from source
 
-Install Rust, the .NET 8 SDK, and Visual Studio 2022 Build Tools with the Desktop development with
+Install Rust, the .NET 10 SDK, and Visual Studio 2022 Build Tools with the Desktop development with
 C++ workload and the Windows SDK. Run these commands from a Developer PowerShell at the repository
 root. `dotnet` runs from `windows/`, where `global.json` pins the SDK (dotnet looks for it only in
 the current folder and its parents).
 
 ```powershell
-Push-Location core
-cargo build --release --locked --lib --bin openboard
-Pop-Location
-Push-Location windows
-dotnet publish src/OpenBoard.App -c Release -r win-x64 -p:Platform=x64 -o ../dist/OpenBoard-windows-x64
-Pop-Location
-& .\dist\OpenBoard-windows-x64\OpenBoard.exe
+& .\windows\publish-local.ps1
+& .\dist\current\OpenBoard.exe
 ```
+
+The script builds Windows x64 into a unique directory in `dist\releases`. It locks concurrent
+publishes and checks the package before switching the `dist\current` junction. With dependencies
+already restored, use `-Offline`. Keep shortcuts and agent configuration pointed at `current`.
+Close the running app before switching builds. Older packages remain on disk and may be unable
+to read a newer database.
+
+The Windows sidebar groups linked projects by directory. Unlinked projects start under **Other projects**.
+Click a folder to collapse it. Right-click a project and choose **Move to Sidebar Folder…** to assign
+a group such as `Work/Design`, or clear it to restore automatic grouping. Sidebar folders are local
+and never move files. Use Ctrl+P to find a project or drag a row within its folder to change order.
 
 ## Linux
 

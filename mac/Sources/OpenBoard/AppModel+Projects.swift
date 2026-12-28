@@ -112,10 +112,16 @@ extension AppModel {
     /// yet added, and the linked repository (nil unlinks it). When the store refuses any of it
     /// nothing is written, and this returns false.
     func saveProjectSettings(
-        _ project: Project, labels: [TaskLabel], newLabelName: String, newLabelColor: String, repository: String?
+        _ project: Project, labels: [TaskLabel], newLabelName: String, newLabelColor: String, repository: String?,
+        folder: ProjectFolder? = nil
     ) -> Bool {
         let saved = attempt {
-            try store.saveProjectSettings(
+            if let folder {
+                return try store.saveProjectWithFolder(
+                    project: project, labels: labels, newLabelName: newLabelName, newLabelColor: newLabelColor,
+                    folder: folder, executable: Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/openboard").path)
+            }
+            return try store.saveProjectSettings(
                 project: project, labels: labels, newLabelName: newLabelName, newLabelColor: newLabelColor,
                 repository: repository)
         } != nil

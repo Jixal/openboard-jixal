@@ -657,7 +657,7 @@ impl Context {
     }
 }
 
-fn project_by_key(store: &ProjectStore, key: &str) -> Result<Project, CoreError> {
+pub(crate) fn project_by_key(store: &ProjectStore, key: &str) -> Result<Project, CoreError> {
     let projects = store.projects(true)?;
     projects
         .iter()
@@ -1665,6 +1665,8 @@ fn missing_argument(tool: &Tool, args: &Value) -> Option<CoreError> {
 pub enum Command {
     Help,
     Mcp,
+    Folder(Vec<String>),
+    AgentHook(Vec<String>),
     Tool(&'static str, Value),
     /// The change feed as JSON lines, from after `since`, without what `skip_device` made; `follow`
     /// keeps printing new ones. With `connector`, it starts from that connector's saved position
@@ -1696,6 +1698,12 @@ fn looks_like_option(value: &str) -> bool {
 /// is taken out before this.
 pub fn parse_command(args: &[String]) -> Result<Command, CoreError> {
     let Some((command, rest)) = args.split_first() else { return Ok(Command::Help) };
+    if command == "folder" {
+        return Ok(Command::Folder(rest.to_vec()));
+    }
+    if command == "agent-hook" {
+        return Ok(Command::AgentHook(rest.to_vec()));
+    }
     if command == "connector" {
         return Ok(Command::Connector(rest.to_vec()));
     }
@@ -3085,6 +3093,7 @@ mod tests {
             .unwrap();
         assert_eq!(att3["filename"], "notes.txt");
         let att3_id = att3["id"].as_str().unwrap().to_string();
+        #[cfg(unix)]
         let att3_path = std::path::PathBuf::from(att3["path"].as_str().unwrap());
         assert!(run(&store, "add_attachment", json!({ "id": "WEB-1", "path": src_b_str, "filename": 123 })).is_err());
 

@@ -11,17 +11,18 @@ public sealed record Destination(string? ProjectId)
     public bool IsHome => ProjectId is null;
 }
 
-public enum ProjectTab { Overview, WorkItems, Modules, Labels }
+public enum ProjectTab { Overview, WorkItems, Modules, Labels, Chat }
 
 public static class ProjectTabs
 {
-    public static readonly ProjectTab[] All = { ProjectTab.Overview, ProjectTab.WorkItems, ProjectTab.Modules, ProjectTab.Labels };
+    public static readonly ProjectTab[] All = { ProjectTab.Overview, ProjectTab.WorkItems, ProjectTab.Modules, ProjectTab.Labels, ProjectTab.Chat };
 
     public static string Title(this ProjectTab tab) => tab switch
     {
         ProjectTab.Overview => "Overview",
         ProjectTab.WorkItems => "Board",
         ProjectTab.Modules => "Modules",
+        ProjectTab.Chat => "Chat",
         _ => "Labels",
     };
 
@@ -30,6 +31,7 @@ public static class ProjectTabs
         ProjectTab.Overview => "",
         ProjectTab.WorkItems => "",
         ProjectTab.Modules => "",
+        ProjectTab.Chat => "\uE8F2",
         _ => "",
     };
 }

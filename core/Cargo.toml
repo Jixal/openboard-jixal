@@ -23,8 +23,9 @@ path = "src/bin/uniffi-bindgen.rs"
 # compiling its own copy, about 1 MB less. Elsewhere (CI on Linux) SQLite is built in.
 rusqlite = "0.43"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 thiserror = "2"
+toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
 uniffi = { version = "0.32", features = ["cli"] }
 uuid = { version = "1", features = ["v4"] }
 

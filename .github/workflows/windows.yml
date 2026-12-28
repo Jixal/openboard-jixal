@@ -73,7 +73,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
       # dotnet runs from windows/, where global.json pins the SDK.
       - name: Test the C# core against the Rust DLL
         working-directory: windows
@@ -101,7 +101,7 @@ jobs:
         shell: pwsh
         run: |
           foreach ($arch in 'x64', 'arm64') {
-            foreach ($file in 'OpenBoard.exe', 'bin/openboard.exe', 'openboard_core.dll', 'Microsoft.UI.Xaml.dll', 'resources.pri') {
+            foreach ($file in 'OpenBoard.exe', 'bin/openboard.exe', 'openboard_core.dll', 'Microsoft.UI.Xaml.dll', 'resources.pri', 'Microsoft.UI.Xaml.Controls.pri') {
               $path = "dist/OpenBoard-windows-$arch/$file"
               if (-not (Test-Path $path)) { Write-Host "missing $path"; exit 1 }
             }

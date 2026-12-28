@@ -159,6 +159,14 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
     let a = Args(args);
     Ok(match method {
         "project_repository" => to_json(store.project_repository(a.get("project_id")?).map(Option::unwrap_or_default)),
+        "project_folder" => to_json(store.project_folder(a.get("project_id")?)),
+        "set_project_folder" => to_json(store.set_project_folder(
+            a.get("project_id")?,
+            a.get("path")?,
+            a.get("codex")?,
+            a.get("claude")?,
+            a.get("executable")?,
+        )),
         "set_project_repository" => to_json(store.set_project_repository(a.get("project_id")?, a.get("path")?)),
         "commit_details" => to_json(store.commit_details(a.get("project_id")?, a.get("id")?)),
         "update_task_preserving_commit" => to_json(store.update_task_fields(a.get("task")?, false)),
@@ -207,6 +215,17 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         "delete_lane" => to_json(store.delete_lane(a.get("id")?, a.get("move_tasks_to")?)),
 
         "tasks" => to_json(store.tasks(a.get("project_id")?)),
+        "project_chat" => to_json(store.project_chat(a.get("project_id")?)),
+        "link_codex_thread" => to_json(store.link_codex_thread(a.get("seq")?, a.get("thread_id")?)),
+        "start_chat" => to_json(store.start_chat(
+            a.get("project_id")?,
+            a.optional("task_id")?,
+            a.get("agent")?,
+            a.get("prompt")?,
+            a.get("claim")?,
+            a.optional("continue_seq")?,
+        )),
+        "finish_chat" => to_json(store.finish_chat(a.get("seq")?, a.get("claim")?, a.get("outcome")?, a.get("reply")?)),
         "create_task" => to_json(store.create_task(a.get("lane_id")?, a.get("title")?, a.get("at_top")?)),
         "update_task" => {
             // Older clients (including the Windows UI) do not serialize commit fields.
@@ -373,6 +392,66 @@ mod tests {
     fn ok(answer: Value) -> Value {
         assert!(answer.get("error").is_none(), "unexpected error: {answer}");
         answer["ok"].clone()
+    }
+
+    #[test]
+    fn chat_resumes_the_selected_thread_and_rejects_substitution() {
+        let store = store();
+        let project = store.create_project("Chat".into()).unwrap();
+        let mut args = json!({"project_id":project.id,"agent":"codex","prompt":"First","claim":"session"});
+        let turn = ok(call(&store, "start_chat", &args));
+        let link = json!({"seq":turn["seq"],"thread_id":uuid::Uuid::new_v4().to_string()});
+        ok(call(&store, "link_codex_thread", &link));
+        assert!(
+            call(&store, "link_codex_thread", &json!({"seq":turn["seq"],"thread_id":uuid::Uuid::new_v4().to_string()}))
+                .get("error")
+                .is_some()
+        );
+        ok(call(&store, "finish_chat", &json!({"seq":turn["seq"],"claim":"session","outcome":"replied","reply":"OK"})));
+        args["task_id"] = turn["task_id"].clone();
+        args["continue_seq"] = json!(99999);
+        assert!(call(&store, "start_chat", &args).get("error").is_some());
+        args["continue_seq"] = turn["seq"].clone();
+        let resumed = ok(call(&store, "start_chat", &args));
+        assert_eq!(resumed["codex_thread_id"], link["thread_id"]);
+    }
+
+    #[test]
+    fn chat_dispatch_is_atomic_and_never_returns_or_releases_another_claim() {
+        let store = store();
+        let project = store.create_project("Chat".into()).unwrap();
+        let mut args = json!({"project_id":project.id,"agent":"codex","prompt":"Check the build","claim":"secret"});
+        let turn = ok(call(&store, "start_chat", &args));
+        assert!(!turn.to_string().contains("secret"));
+        args["task_id"] = turn["task_id"].clone();
+        args["claim"] = json!("other");
+        assert!(call(&store, "start_chat", &args).get("error").is_some());
+        let id = turn["task_id"].as_str().unwrap().to_string();
+        store.claim_task(id.clone(), "codex".into(), Some("other".into()), true).unwrap();
+        ok(call(
+            &store,
+            "finish_chat",
+            &json!({"seq":turn["seq"],"claim":"secret","outcome":"stopped","reply":"Stopped"}),
+        ));
+        let history = ok(call(&store, "project_chat", &args));
+        assert_eq!(history.as_array().unwrap().len(), 1);
+        assert_eq!(history[0]["reply"], "Stopped");
+        assert_eq!(store.task(id).unwrap().unwrap().agent_claim, "other");
+    }
+
+    #[test]
+    fn project_folder_bridge_preserves_an_unmanaged_folder() {
+        let store = store();
+        let project = store.create_project("Folder".into()).unwrap();
+        let root = std::env::temp_dir().join(format!("board-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let args = json!({"project_id":project.id, "path":root, "codex":false,"claude":false,"executable":""});
+        ok(call(&store, "set_project_folder", &args));
+        let folder = ok(call(&store, "project_folder", &args));
+        assert!(!folder["path"].as_str().unwrap().is_empty());
+        assert_eq!(folder["claude"], false);
+        assert_eq!(folder["codex"], false);
+        std::fs::remove_dir(root).unwrap();
     }
 
     #[test]

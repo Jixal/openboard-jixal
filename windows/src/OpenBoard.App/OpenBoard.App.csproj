@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.22621.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <RootNamespace>OpenBoard.App</RootNamespace>
@@ -19,12 +19,11 @@
     <DefineConstants Condition="'$(Configuration)' == 'Debug' or '$(TestTools)' == 'true'">$(DefineConstants);TEST_TOOLS</DefineConstants>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <EnableCoreMrtTooling>false</EnableCoreMrtTooling>
     <CoreLibraryDir Condition="'$(CoreLibraryDir)' == ''">$(MSBuildThisFileDirectory)../../../core/target/release/</CoreLibraryDir>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250602001" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" GeneratePathProperty="true" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../OpenBoard.Core/OpenBoard.Core.csproj" />
@@ -38,17 +37,12 @@
     <None Include="$(CoreLibraryDir)openboard_core.dll" Condition="Exists('$(CoreLibraryDir)openboard_core.dll')" Link="openboard_core.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="$(CoreLibraryDir)openboard.exe" Condition="Exists('$(CoreLibraryDir)openboard.exe')" Link="bin/openboard.exe" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
-  <Target Name="IncludeWinUIResources" BeforeTargets="AssignTargetPaths"
-          DependsOnTargets="GetExtractMicrosoftWindowsAppSDKMsixFilesInputs"
-          Condition="$([MSBuild]::IsOSPlatform('Windows'))">
-    <PropertyGroup>
-      <WinUIResourceDir>$(SelfContainedIntermediateOutputPath)FrameworkResources</WinUIResourceDir>
-    </PropertyGroup>
-    <Unzip SourceFiles="@(MicrosoftWindowsAppSDKMsix)" DestinationFolder="$(WinUIResourceDir)"
-           Include="resources.pri" SkipUnchangedFiles="true" />
+  <!-- The unpackaged app needs the combined WinUI resource index alongside its executable. -->
+  <Target Name="PublishWinUIResources" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(WindowsAppSDKSelfContained)' == 'true' and $([MSBuild]::IsOSPlatform('Windows'))">
     <ItemGroup>
-      <None Include="$(WinUIResourceDir)/resources.pri" Link="resources.pri"
-            CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+      <ResolvedFileToPublish Include="$(TargetDir)$(TargetName).pri" RelativePath="resources.pri"
+                             CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
   </Target>
   <Target Name="RequireNativeCoreForPublish" BeforeTargets="PrepareForPublish">

@@ -1,6 +1,7 @@
 uniffi::setup_scaffolding!();
 
 pub mod agent;
+mod agent_setup;
 mod apply;
 mod attachments;
 pub mod cli;
@@ -19,6 +20,7 @@ mod search;
 mod store;
 mod transfer;
 
+pub use agent_setup::ProjectFolder;
 pub use attachments::AttachmentCopies;
 pub use error::CoreError;
 pub use git::{CommitDetails, GitCommit};

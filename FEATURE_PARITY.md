@@ -22,17 +22,19 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (128 feature rows; a cell's first
+Counts generated mechanically from the tables below (133 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 104 | 11 | 13 | 128 |
-| Windows | 96 | 21 | 11 | 128 |
-| Linux | 41 | 52 | 35 | 128 |
+| macOS | 106 | 11 | 16 | 133 |
+| Windows | 100 | 22 | 11 | 133 |
+| Linux | 43 | 52 | 38 | 133 |
 
 Headline gaps:
 
+- **Windows** alone can dispatch local Codex and Claude Code work from Project Chat.
+  Windows also has a collapsible project tree. Agent setup is available on all three platforms.
 - **macOS** is the most complete GUI (only one with full connector management, commit details,
   read-only outside-link chips), but like Linux it has **no internal task links in the
   GUI** — Windows has them fully, and the core/UniFFI bridge exposes them unused. Board
@@ -61,10 +63,11 @@ Headline gaps:
 | Launch failure screen + error surfacing | ✅ "Can't Open Your Data" + error alert | ✅ failure window with Retry and the data and backup folders + closable InfoBar | ✅ selectable error and store path, Retry and Quit on launch failure, AlertDialog on failed actions |
 | One-open-at-a-time overlay rule | ✅ 15 presentation cases, mutually exclusive | ✅ Presentation enum, mutually exclusive | ◐ modal dialogs independent; no central arbitration |
 | Close dialogs by clicking outside | ❌ sheets close by button or Esc; ⌘K search closes on an outside click | ✅ setting, on by default; a menu open over the dialog closes first, and unsaved edits ask | ❌ |
-| Project dots + number-key project switching | ✅ ⌃1–9, ⌥⌘←/→, ⌘P list | ✅ Alt+1–9, Ctrl+Alt+←/→, Ctrl+P list | ◐ Alt+1–9 and dots (all shown, no 4-dot scroll window); no prev/next shortcut, no project list |
+| Sidebar and keyboard project switching | ✅ ⌃1–9, ⌥⌘←/→, ⌘P list | ✅ named rows, Alt+1–9, Ctrl+Alt+←/→, Ctrl+P list | ◐ Alt+1–9 and dots (all shown, no 4-dot scroll window); no prev/next shortcut, no project list |
+| Collapsible project folders | ❌ | ✅ local nested groups, automatic grouping by linked directory, persistent collapse state | ❌ |
 | Swipe/wheel pager between projects | ✅ trackpad swipe over the sidebar, rubber-band + overscroll "+" page | ✅ horizontal wheel over the sidebar (Shift-wheel anywhere) + overscroll "+" page | ◐ sideways scroll over the sidebar steps one project; no slide, overscroll page, or theme blend |
 | Mouse back/forward buttons switch project | ✅ buttons 3/4 over the sidebar, while swipe switching is on | ✅ XButton1/2 anywhere in the window, always on | ❌ |
-| Drag bottom-bar dots to reorder projects | ✅ system drag; target dot shows its icon (no insertion line) | ✅ mouse drag; target dot outlined; ↑↓ buttons in Manage Projects too | ❌ (menu Move left/right only) |
+| Drag to reorder projects | ✅ system drag; target dot shows its icon (no insertion line) | ✅ drag rows within a folder, use ↑↓ in Manage Projects for global order | ❌ (menu Move left/right only) |
 
 ## 2. Projects
 
@@ -73,15 +76,18 @@ Headline gaps:
 | Create project | ✅ draft page slid in past last project | ✅ draft page slid in past last project | ◐ modal form |
 | Suggested/derived project key while typing | ✅ live suggestion + "Tasks show as KEY-1" preview | ◐ suggestion placeholder + live hint; key box takes 10 chars, core refuses over 5 on Create | ◐ no live suggestion; empty key derived by core at create; field capped at 5 chars |
 | Rename project inline | ✅ double-click title, ⌃⌘R, menu | ✅ double-click the name in the sidebar or page header, Ctrl+Alt+R, menu; a click on either icon changes it | ◐ project form only |
-| One project menu everywhere | ◐ identical from title, sidebar, dots, list, menu bar; Home tiles have none | ✅ same from sidebar header, dots, Home tiles, list (page header has none) | ◐ shorter menu (no Rename, New Module, Manage Projects; adds Move left/right); page-header ⋯ and dot right-click only; Home tiles have none |
+| One project menu everywhere | ◐ identical from title, sidebar, dots, list, menu bar; Home tiles have none | ✅ same from sidebar header, tree, Home tiles, list (page header has none) | ◐ shorter menu (no Rename, New Module, Manage Projects; adds Move left/right); page-header ⋯ and dot right-click only; Home tiles have none |
 | Manage projects (list, reorder, archive/restore, delete) | ✅ sheet, drag reorder | ✅ drag reorder, or ↑↓ buttons | ◐ no manage page; restore only inside Settings |
 | Archive / restore project | ✅ | ✅ | ◐ restore via Settings list only |
 | Delete project with confirmation | ✅ cascading-delete warning | ✅ | ✅ |
 | Project Settings | ◐ name/key/notes/repo/icon/label renames/new label atomic on Save; label color and delete write immediately | ◐ labels write immediately; refused key does not roll them back | ◐ name/key/icon/theme only; no notes, repo, or label editing |
-| Git repository linking in GUI | ✅ path field + folder chooser | ✅ Git Repository… in the project menu, path field | ❌ CLI |
+| Git repository linking in GUI | ✅ path field + folder chooser | ✅ Project Folder… with path field and Browse | ✅ Project Folder… with path field and Browse |
+| Folder setup for Codex and Claude Code | ✅ Project Settings, individual toggles for MCP, instructions and hooks per client | ✅ Project Folder, same choices | ✅ Project Folder, same choices |
 | Project color as its own picker | ❌ color token assigned by rotation at creation, never editable; theme colors are separate | ◐ theme's first color becomes the project color | ❌ color token assigned by rotation at creation, never editable; theme colors are separate |
 | Project icon picker (emoji + symbols + clear) | ◐ search in emoji tab only; 111 SF Symbols (mostly filled) | ◐ search in both tabs; 19 symbols drawn from vector paths, rest mapped to Segoe glyphs (some shared) | ◐ search in emoji tab only; 111 symbols redrawn from Phosphor paths |
 | Tabs Overview/Board/Modules/Labels with shortcuts | ✅ ⌘1–4 | ✅ Ctrl+1–4 | ◐ tabs exist, no shortcuts |
+| Project Chat with subscription CLI dispatch, follow-ups and Stop | ❌ | ✅ Chat, Ctrl+5 | ❌ |
+| Open or resume a linked Codex thread | ❌ | ✅ Open in Codex and Continue on chat replies | ❌ |
 
 ## 3. Board, list & lanes
 
@@ -184,7 +190,7 @@ Headline gaps:
 | Delete archived task for good | ✅ always confirms (ignores the delete setting) | ✅ inline confirm | ✅ confirms |
 | Agent chip / held-by display | ✅ card, row, panel (blocked highlighted on card/row) | ✅ card, row, panel | ✅ card, row, panel |
 | Release a held task from GUI | ✅ panel, menus, palette, ⌥⌘L | ✅ panel, menus, palette, Ctrl+Alt+L | ✅ panel button and card menu |
-| Claim a task / set yourself Working or Blocked in GUI | ❌ by design (apps never claim) | ❌ by design | ❌ by design |
+| Claim a task / set yourself Working or Blocked in GUI | ❌ by design | ❌ no manual claim, Chat claims for the selected agent | ❌ by design |
 
 ## 9. Settings, appearance, themes & app icon
 
@@ -251,6 +257,8 @@ binary on all three platforms, and the GUIs above simply don't expose them.
   per-field last-writer-wins are `pub(crate)` in the core — CLI and connectors only. GUIs
   instead poll `data_version()` once a second.
 - **Batch:** `openboard batch` (one transaction, `$N.field` references) — CLI/connector only.
+- **Project Chat:** Windows uses `project_chat`, `start_chat`, `link_codex_thread` and `finish_chat` over the C ABI.
+  Dispatch uses the shared claim rules. Only the local Windows app can start the process.
 - **Agent-only tools:** `claim_task`, `set_agent_session` (Working/Blocked). No shipped GUI
   calls them: macOS uses `claim_task` only in seed data and never calls
   `set_agent_session`; Windows uses `ClaimTask` in seed data and `SetAgentSession` in tests
@@ -264,14 +272,14 @@ binary on all three platforms, and the GUIs above simply don't expose them.
     `create_project_from`; macOS calls it only in seed data).
   - macOS: `set_outside_state`, `disconnect_task`, `outside_link`,
     `connector_state`, `set_connector_state`; `connect_task` only in connector checks.
-  - Windows, not wrapped in C# (9 of the 65 FFI methods): `save_project_settings`
+  - Windows, not wrapped in C#: `save_project_settings`
     (atomic), `update_task_from`
     (field-level merge; Windows uses full-object `update_task`), `restore_change`, and the
     six outside-link and connector-state methods (`outside_link`, `connect_task`, `set_outside_state`, `disconnect_task`, `connector_state`,
     `set_connector_state`). Wrapped but unused: cycles, `SearchTasks`, `CreateProject`.
   - Linux: connector state, cycles,
     `create_project`, `update_task_from`, `restore_change`,
-    `save_project_settings`, `suggest_project_key`, `rename_project`, repository and commit.
+    `save_project_settings`, `suggest_project_key`, `rename_project`, legacy repository and commit calls.
 - **FFI gaps:** the dispatch lacks `resolve_commit` (`set_task_commit` resolves on save), and the
   connector hub (`connector/app.rs`) is UniFFI-only.
 

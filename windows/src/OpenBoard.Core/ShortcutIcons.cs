@@ -47,7 +47,7 @@ public static partial class ShortcutIcons
             if ((File.GetAttributes(path) & (FileAttributes.ReadOnly | FileAttributes.ReparsePoint)) != 0)
                 return false;
             if (CoCreateInstance(ref clsid, 0, inProcServer, ref shellLink, out link) != 0 ||
-                Marshal.QueryInterface(link, ref persistFile, out file) != 0) return false;
+                Marshal.QueryInterface(link, in persistFile, out file) != 0) return false;
             var shell = *(nint**)link;
             var persist = *(nint**)file;
             fixed (char* name = path, location = icon)

@@ -18,6 +18,7 @@ public sealed class ProjectView
     private readonly Grid header = new() { Padding = new Thickness(24, 14, 16, 12) };
     private readonly ContentControl content = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly BoardView board;
+    private ProjectChatView? chat;
     private readonly ScrollViewer scroll = new()
     {
         HorizontalScrollMode = ScrollMode.Disabled,
@@ -135,6 +136,11 @@ public sealed class ProjectView
         lastPage = page;
         switch (Model.ProjectTab)
         {
+            case ProjectTab.Chat:
+                chat ??= new ProjectChatView(shell);
+                chat.Show(project);
+                content.Content = chat.Element;
+                break;
             case ProjectTab.Overview:
                 showingList = false;
                 listRowUpdaters.Clear();
@@ -366,6 +372,13 @@ public sealed class ProjectView
         actions.VerticalAlignment = VerticalAlignment.Center;
         switch (tab)
         {
+            case ProjectTab.Chat:
+                actions.Children.Add(Ui.Button("Project folder…", async () =>
+                {
+                    await GitDialogs.Repository(shell, project);
+                    if (Model.SelectedProject?.Id == project.Id) chat?.Show(project);
+                }, glyph: "\uE8B7").Id("chat-folder"));
+                break;
             case ProjectTab.Overview:
                 actions.Children.Add(Ui.Button("Edit Project…", () => Model.ProjectBeingEdited = project, glyph: "").Id("overview-edit-project"));
                 break;

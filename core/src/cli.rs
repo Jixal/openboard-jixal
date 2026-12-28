@@ -47,6 +47,21 @@ pub fn run(mut args: Vec<String>) -> i32 {
         return fail(&error.to_string());
     }
     match command {
+        Command::Folder(words) => match crate::agent_setup::folder_command(&store, &words) {
+            Ok(value) => {
+                println!("{value}");
+                0
+            }
+            Err(error) => fail(&error.to_string()),
+        },
+        Command::AgentHook(words) => {
+            let input = serde_json::from_reader(std::io::stdin().lock()).unwrap_or(Value::Null);
+            match crate::agent_setup::hook(&store, &words, &input) {
+                Ok(value) => println!("{value}"),
+                Err(error) => eprintln!("OpenBoard hook: {error}"),
+            }
+            0
+        }
         Command::Mcp => {
             store.set_actor("mcp");
             serve_mcp(&store)
@@ -138,6 +153,7 @@ fn check_command(manifest: &crate::connector::Manifest, command: &Command) -> Re
         Command::Changes { connector, .. } => guard::check_changes(manifest, connector),
         Command::Apply => guard::check_apply(manifest),
         Command::Mcp => Err(guard::refuse(manifest, "serve MCP")),
+        Command::Folder(_) | Command::AgentHook(_) => Err(guard::refuse(manifest, "manage agent integration")),
         Command::Connector(_) => Err(guard::refuse(manifest, "add, change, or run connectors")),
         Command::Batch | Command::Help | Command::Refused(_) => Ok(()),
     }

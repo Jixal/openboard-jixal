@@ -3,6 +3,7 @@ using System.Text.Json;
 namespace OpenBoard.Core;
 
 public enum CoreErrorKind { Storage, NotFound, InvalidInput, Import, BadCall }
+public sealed record ProjectFolder(string Path, bool Codex, bool Claude);
 
 public sealed class CoreException : Exception
 {
@@ -59,9 +60,19 @@ public sealed class ProjectStore : IDisposable
 
 
     public List<TaskItem> Tasks(string projectId) => Call<List<TaskItem>>("tasks", new { project_id = projectId });
+    public List<ChatTurn> ProjectChat(string projectId) => Call<List<ChatTurn>>("project_chat", new { project_id = projectId });
+    internal void LinkCodexThread(long seq, Guid threadId) =>
+        Run("link_codex_thread", new { seq, thread_id = threadId });
+    internal ChatTurn StartChat(string projectId, string? taskId, string agent, string prompt, string claim, long? continueSeq = null) =>
+        Call<ChatTurn>("start_chat", new { project_id = projectId, task_id = taskId, agent, prompt, claim, continue_seq = continueSeq });
+    internal void FinishChat(long seq, string claim, string outcome, string reply) =>
+        Run("finish_chat", new { seq, claim, outcome, reply });
     public TaskItem CreateTask(string laneId, string title, bool atTop) => Call<TaskItem>("create_task", new { lane_id = laneId, title, at_top = atTop });
     public TaskItem UpdateTask(TaskItem task) => Call<TaskItem>("update_task_preserving_commit", new { task });
     public string Repository(string projectId) => Call<string>("project_repository", new { project_id = projectId });
+    public ProjectFolder Folder(string projectId) => Call<ProjectFolder>("project_folder", new { project_id = projectId });
+    public void SetFolder(string projectId, string path, bool codex, bool claude, string executable) =>
+        Run("set_project_folder", new { project_id = projectId, path, codex, claude, executable });
     public void SetRepository(string projectId, string? path) => Run("set_project_repository", new { project_id = projectId, path });
     public TaskItem SetCommit(TaskItem task, string? id) => Call<TaskItem>("set_task_commit", new { task, commit_id = id });
     public CommitDetails CommitDetails(string projectId, string id) => Call<CommitDetails>("commit_details", new { project_id = projectId, id });

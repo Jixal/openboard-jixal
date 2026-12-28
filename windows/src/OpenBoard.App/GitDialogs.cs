@@ -11,19 +11,55 @@ internal static class GitDialogs
     public static async Task Repository(MainWindow shell, Project project)
     {
         var model = shell.Model;
-        if (model.Attempt(() => model.Store.Repository(project.Id)) is not { } current) return;
-        var path = new TextBox { Header = "Local working tree", Text = current, PlaceholderText = @"C:\Projects\example" }.Id("repository-path");
+        if (model.Attempt(() => model.Store.Folder(project.Id)) is not { } current) return;
+        var path = new TextBox { Text = current.Path, PlaceholderText = @"C:\Projects\example" }.Id("repository-path");
         var error = Ui.Text("", wrap: true);
+        var browse = Ui.Button("Browse…", async () =>
+        {
+            try
+            {
+                var picker = new Windows.Storage.Pickers.FolderPicker();
+                picker.FileTypeFilter.Add("*");
+                WinRT.Interop.InitializeWithWindow.Initialize(picker, shell.Handle);
+                if (await picker.PickSingleFolderAsync() is { } folder) path.Text = folder.Path;
+            }
+            catch (Exception ex) { error.Text = ex.Message; }
+        }).Id("project-folder-browse");
+        var codex = new CheckBox { Content = "Codex", IsChecked = current.Path.Length == 0 || current.Codex }.Id("folder-codex");
+        var claude = new CheckBox { Content = "Claude Code", IsChecked = current.Path.Length == 0 || current.Claude }.Id("folder-claude");
+        var info = Ui.Text("", 13, brush: Ui.TextSecondary, wrap: true);
+        void Refresh()
+        {
+            var linked = !string.IsNullOrWhiteSpace(path.Text);
+            codex.IsEnabled = claude.IsEnabled = linked;
+            info.Text = !linked ? "Leave blank to unlink and remove OpenBoard’s setup from the previous folder."
+                : codex.IsChecked == true || claude.IsChecked == true
+                ? "Save adds MCP access to your board, project instructions and progress hooks in this folder. Files can include local paths. Reopen each client and review its trust prompts."
+                : "Link the folder only. Saving removes any agent setup OpenBoard previously added.";
+        }
+        path.TextChanged += (_, _) => Refresh();
+        codex.Click += (_, _) => Refresh();
+        claude.Click += (_, _) => Refresh();
+        Refresh();
         var dialog = new ContentDialog
         {
-            Title = $"Git repository for {project.Name}",
-            Content = Ui.Column(8, path, Ui.Caption("Leave blank to unlink. This path stays on this computer."), error),
+            Title = $"Project folder for {project.Name}",
+            Content = Ui.Column(8, Ui.BodyStrong("Local folder"), Ui.Columns("*,auto", path, browse),
+                Ui.Text("Choose the project root. Git repositories also support commit links.", 13, brush: Ui.TextSecondary, wrap: true),
+                Ui.BodyStrong("Set up AI tools"), Ui.Row(16, codex, claude), info, error),
             PrimaryButtonText = "Save", CloseButtonText = "Cancel",
         };
-        dialog.PrimaryButtonClick += (_, e) =>
+        dialog.PrimaryButtonClick += async (_, e) =>
         {
-            try { model.Store.SetRepository(project.Id, string.IsNullOrWhiteSpace(path.Text) ? null : path.Text.Trim()); }
+            var deferral = e.GetDeferral();
+            var selected = new ProjectFolder(path.Text.Trim(), codex.IsChecked == true, claude.IsChecked == true);
+            try
+            {
+                await Task.Run(() => model.Store.SetFolder(project.Id, selected.Path, selected.Codex, selected.Claude, CommandPath.Executable));
+                shell.Sidebar.RefreshFolders();
+            }
             catch (CoreException ex) { error.Text = ex.UserMessage; e.Cancel = true; }
+            finally { deferral.Complete(); }
         };
         await shell.ShowDialog(dialog);
     }
@@ -52,7 +88,7 @@ internal static class GitDialogs
         var dialog = new ContentDialog
         {
             Title = "Link Git commit",
-            Content = Ui.Column(8, input, Ui.Text("Choose the local working tree from the project’s Git Repository menu.", wrap: true), error),
+            Content = Ui.Column(8, input, Ui.Text("Choose a Git working tree from the Project Folder menu.", wrap: true), error),
             PrimaryButtonText = "Save", SecondaryButtonText = task.CommitId is null ? "" : "Unlink", CloseButtonText = "Cancel",
         };
         void Save(string? id, ContentDialogButtonClickEventArgs e)

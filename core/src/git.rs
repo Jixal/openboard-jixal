@@ -46,6 +46,10 @@ pub(crate) fn repository(path: &str) -> Result<String, CoreError> {
 }
 
 pub(crate) fn resolve(path: &str, id: &str) -> Result<GitCommit, CoreError> {
+    // An ordinary linked folder may itself live below an unrelated Git checkout.
+    if !std::path::Path::new(path).join(".git").exists() {
+        return Err(CoreError::invalid("Link the root of a Git working tree to resolve commits."));
+    }
     if !(4..=64).contains(&id.len()) || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(CoreError::invalid("Enter at least four hexadecimal characters of a Git commit ID."));
     }
