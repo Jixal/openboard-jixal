@@ -10,6 +10,8 @@ namespace OpenBoard.App;
 public sealed class ThemeBackdrop
 {
     private readonly MainWindow shell;
+    private readonly bool projectHeader;
+    private static readonly Windows.UI.ViewManagement.AccessibilitySettings Accessibility = new();
     private readonly Grid root = new() { IsHitTestVisible = false };
     private readonly Microsoft.UI.Xaml.Shapes.Rectangle baseLayer = new();
     private readonly Microsoft.UI.Xaml.Shapes.Rectangle gradient = new();
@@ -24,20 +26,26 @@ public sealed class ThemeBackdrop
 
     public (Project? Other, double Progress) Blend { get; set; }
 
-    public ThemeBackdrop(MainWindow shell)
+    public ThemeBackdrop(MainWindow shell, bool projectHeader = false)
     {
         this.shell = shell;
+        this.projectHeader = projectHeader;
         baseLayer.Fill = wash;
         gradient.Fill = colors;
         root.Children.Add(baseLayer);
         root.Children.Add(gradient);
         root.Children.Add(grain);
-        root.SizeChanged += (_, e) => LayoutGrain(e.NewSize);
+        root.SizeChanged += (_, e) =>
+        {
+            if (projectHeader) root.Clip = new RectangleGeometry { Rect = new Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
+            LayoutGrain(e.NewSize);
+        };
     }
 
     public SpaceTheme CurrentTheme()
     {
         var model = shell.Model;
+        if (projectHeader) return SpaceTheme.Of(model.SelectedProject);
         var id = model.Pager.CurrentId(model);
         var theme = SpaceTheme.Of(id is null ? null : model.ProjectWithId(id));
         if (Blend.Other is { } other) theme = theme.MixedWith(SpaceTheme.Of(other), Blend.Progress);
@@ -46,8 +54,9 @@ public sealed class ThemeBackdrop
 
     public void Render()
     {
-        var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Window);
-        if (tint == ThemeTint.Off || shell.Model.Projects.Count == 0 && shell.Model.ProjectDraft is null)
+        var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Header);
+        if (Accessibility.HighContrast || tint == ThemeTint.Off || projectHeader != (tint == ThemeTint.Header)
+            || shell.Model.Projects.Count == 0 && shell.Model.ProjectDraft is null)
         {
             if (lastRenderKey == "off") return;
             lastRenderKey = "off";
@@ -55,7 +64,7 @@ public sealed class ThemeBackdrop
             return;
         }
         var theme = CurrentTheme();
-        var dark = theme.Mode switch { ThemeMode.Dark => true, ThemeMode.Light => false, _ => Ui.IsDark };
+        var dark = projectHeader ? Ui.IsDark : theme.Mode switch { ThemeMode.Dark => true, ThemeMode.Light => false, _ => Ui.IsDark };
         var width = tint == ThemeTint.Sidebar ? shell.SidebarVisibleWidth : -1;
         var renderKey = $"{tint}|{dark}|{width:F1}|{theme.Base}|{theme.BaseOpacity:F3}|{theme.Intensity:F3}|{theme.Grain:F3}|{string.Join(',', theme.Stops)}";
         if (renderKey == lastRenderKey) return;
@@ -70,25 +79,25 @@ public sealed class ThemeBackdrop
         {
             if (index == colors.GradientStops.Count) colors.GradientStops.Add(new GradientStop());
             var stop = colors.GradientStops[index];
-            stop.Color = Ui.Hex(theme.Stops[index]);
+            stop.Color = Ui.Hex(projectHeader ? theme.HeaderColor(theme.Stops[index], dark) : theme.Stops[index]);
             stop.Offset = index / (double)Math.Max(1, theme.Stops.Length - 1);
         }
-        gradient.Opacity = theme.Strength(isWash: false, isDark: dark) * 0.75;
+        gradient.Opacity = projectHeader ? 1 : theme.Strength(isWash: false, isDark: dark) * 0.75;
         grain.Opacity = theme.Grain * (dark ? 0.22 : 0.3);
         grain.Visibility = theme.Grain > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public bool SidebarIsDark()
     {
-        var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Window);
-        if (tint == ThemeTint.Off || (shell.Model.Projects.Count == 0 && shell.Model.ProjectDraft is null)) return Ui.IsDark;
+        var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Header);
+        if (Accessibility.HighContrast || tint is ThemeTint.Off or ThemeTint.Header || (shell.Model.Projects.Count == 0 && shell.Model.ProjectDraft is null)) return Ui.IsDark;
         return CurrentTheme().Mode switch { ThemeMode.Dark => true, ThemeMode.Light => false, _ => Ui.IsDark };
     }
 
     public bool TitleBarIsDark()
     {
-        var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Window);
-        if (tint != ThemeTint.Window || (shell.Model.Projects.Count == 0 && shell.Model.ProjectDraft is null)) return Ui.IsDark;
+        var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Header);
+        if (Accessibility.HighContrast || tint != ThemeTint.Window || (shell.Model.Projects.Count == 0 && shell.Model.ProjectDraft is null)) return Ui.IsDark;
         return CurrentTheme().Mode switch { ThemeMode.Dark => true, ThemeMode.Light => false, _ => Ui.IsDark };
     }
 

@@ -69,7 +69,7 @@ public static class Inspector
 
 public static class Sidebar
 {
-    public const double DefaultWidth = 250;
+    public const double DefaultWidth = 284;
     public const double MinWidth = 210;
     public const double MaxWidth = 320;
 }
@@ -130,7 +130,7 @@ public sealed class AppSettings
         [SettingKey.AutomaticBackups] = true,
         [SettingKey.BackUpAttachments] = true,
         [SettingKey.SwipeBetweenProjects] = true,
-        [SettingKey.ThemeTint] = "window",
+        [SettingKey.ThemeTint] = "header",
         [SettingKey.LiveNotesPreview] = false,
         [SettingKey.SidebarShowsPlanning] = true,
         [SettingKey.InspectorWidth] = Inspector.DefaultWidth,
@@ -347,7 +347,7 @@ public enum FullScreenFrame { Keep, Hide }
 
 public enum NewTaskPosition { Top, Bottom }
 
-public enum ThemeTint { Window, Sidebar, Off }
+public enum ThemeTint { Header, Window, Sidebar, Off }
 
 public enum SettingsTab { General, Appearance, Sidebar, Board, Data, Icon }
 
@@ -397,7 +397,11 @@ public static class SettingTitles
     public static string Title(this CardStyle value) => value == CardStyle.Solid ? "Solid" : "Acrylic";
     public static string Title(this FullScreenFrame value) => value == FullScreenFrame.Hide ? "Hide frame" : "Keep frame";
     public static string Title(this NewTaskPosition value) => value == NewTaskPosition.Top ? "Top of the lane" : "Bottom of the lane";
-    public static string Title(this ThemeTint value) => value switch { ThemeTint.Sidebar => "Sidebar only", ThemeTint.Off => "Off", _ => "Sidebar and window" };
+    public static string Title(this ThemeTint value) => value switch
+    {
+        ThemeTint.Header => "Project header only", ThemeTint.Sidebar => "Sidebar only",
+        ThemeTint.Off => "Off", _ => "Sidebar and window",
+    };
     public static string Title(this AppIconLook value) => value == AppIconLook.Dark ? "Dark" : "Light";
     public static string Title(this AppIconStyle value) => value switch
     {

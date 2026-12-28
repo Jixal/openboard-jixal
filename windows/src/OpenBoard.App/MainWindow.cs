@@ -579,7 +579,9 @@ public sealed class MainWindow : Window
     {
         renderQueued = false;
         if (Model.OpenPresentation is not null) projectView?.DismissFilters();
-        Ui.OverlayTint = Settings.Bool(SettingKey.TintedOverlays) ? Backdrop.CurrentTheme().Base : null;
+        Ui.OverlayTint = !Settings.Bool(SettingKey.TintedOverlays) ? null
+            : Settings.Choice(SettingKey.ThemeTint, ThemeTint.Header) is ThemeTint.Header or ThemeTint.Off
+                ? "#808080" : Backdrop.CurrentTheme().Base;
         SyncMenuBar();
         SyncShortcuts();
         var showsFrame = Settings.Bool(SettingKey.PageFrame)
@@ -770,6 +772,7 @@ public sealed class MainWindow : Window
             case nameof(AppModel.ShowsInspector):
                 return;
             case nameof(AppModel.PreviewTheme):
+                projectView?.RefreshHeaderTheme();
                 Backdrop.Render();
                 Sidebar.ApplyTheme();
                 return;

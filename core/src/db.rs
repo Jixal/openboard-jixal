@@ -1348,6 +1348,16 @@ pub(crate) fn project_count(conn: &Connection) -> Result<usize, CoreError> {
     Ok(conn.query_row("SELECT COUNT(*) FROM project", [], |row| row.get::<_, i64>(0))? as usize)
 }
 
+/// The project sidebar needs counts without fetching task notes and labels for every board.
+pub(crate) fn open_task_counts(conn: &Connection) -> Result<HashMap<String, i64>, CoreError> {
+    let mut statement = conn.prepare(
+        "SELECT t.project_id, COUNT(*) FROM task t JOIN project p ON p.id=t.project_id
+         WHERE NOT p.archived AND t.archived_at IS NULL AND t.status != 'done' GROUP BY t.project_id",
+    )?;
+    let counts = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(counts.collect::<Result<_, _>>()?)
+}
+
 /// `base`, or `base` with a number when another project already uses it.
 pub(crate) fn unique_key(conn: &Connection, base: &str, project_id: &str) -> Result<String, CoreError> {
     if !key_is_taken(conn, base, project_id)? {

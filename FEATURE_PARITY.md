@@ -22,14 +22,14 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (135 feature rows; a cell's first
+Counts generated mechanically from the tables below (136 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 106 | 11 | 18 | 135 |
-| Windows | 102 | 22 | 11 | 135 |
-| Linux | 43 | 52 | 40 | 135 |
+| macOS | 106 | 11 | 19 | 136 |
+| Windows | 103 | 22 | 11 | 136 |
+| Linux | 43 | 52 | 41 | 136 |
 
 Headline gaps:
 
@@ -63,7 +63,8 @@ Headline gaps:
 | Launch failure screen + error surfacing | ✅ "Can't Open Your Data" + error alert | ✅ failure window with Retry and the data and backup folders + closable InfoBar | ✅ selectable error and store path, Retry and Quit on launch failure, AlertDialog on failed actions |
 | One-open-at-a-time overlay rule | ✅ 15 presentation cases, mutually exclusive | ✅ Presentation enum, mutually exclusive | ◐ modal dialogs independent; no central arbitration |
 | Close dialogs by clicking outside | ❌ sheets close by button or Esc; ⌘K search closes on an outside click | ✅ setting, on by default; a menu open over the dialog closes first, and unsaved edits ask | ❌ |
-| Sidebar and keyboard project switching | ✅ ⌃1–9, ⌥⌘←/→, ⌘P list | ✅ named rows, Alt+1–9, Ctrl+Alt+←/→, Ctrl+P list | ◐ Alt+1–9 and dots (all shown, no 4-dot scroll window); no prev/next shortcut, no project list |
+| Sidebar and keyboard project switching | ✅ ⌃1–9, ⌥⌘←/→, ⌘P list | ✅ named rows, Alt+1–9, Ctrl+Alt+←/→, Ctrl+P inline search | ◐ Alt+1–9 and dots (all shown, no 4-dot scroll window); no prev/next shortcut, no project list |
+| Persistent sidebar project search with keys and open counts | ❌ project list popover | ✅ matches names, keys and folders, including collapsed groups | ❌ |
 | Collapsible project folders | ❌ | ✅ top-level projects by default, manual nested groups with persistent folding | ❌ |
 | Expandable project navigation with task and decision shortcuts | ❌ | ✅ Board, Tasks, Decisions, Chat, Overview, Modules and Labels | ❌ |
 | Swipe/wheel pager between projects | ✅ trackpad swipe over the sidebar, rubber-band + overscroll "+" page | ✅ horizontal wheel over the sidebar (Shift-wheel anywhere) + overscroll "+" page | ◐ sideways scroll over the sidebar steps one project; no slide, overscroll page, or theme blend |
@@ -78,7 +79,7 @@ Headline gaps:
 | Create project | ✅ draft page slid in past last project | ✅ draft page slid in past last project | ◐ modal form |
 | Suggested/derived project key while typing | ✅ live suggestion + "Tasks show as KEY-1" preview | ◐ suggestion placeholder + live hint; key box takes 10 chars, core refuses over 5 on Create | ◐ no live suggestion; empty key derived by core at create; field capped at 5 chars |
 | Rename project inline | ✅ double-click title, ⌃⌘R, menu | ✅ double-click the name in the sidebar or page header, Ctrl+Alt+R, menu; a click on either icon changes it | ◐ project form only |
-| One project menu everywhere | ◐ identical from title, sidebar, dots, list, menu bar; Home tiles have none | ✅ same from sidebar header, tree, Home tiles, list (page header has none) | ◐ shorter menu (no Rename, New Module, Manage Projects; adds Move left/right); page-header ⋯ and dot right-click only; Home tiles have none |
+| One project menu everywhere | ◐ identical from title, sidebar, dots, list, menu bar; Home tiles have none | ✅ same from each sidebar row’s ⋯ and context menu and from Home tiles (page header has none) | ◐ shorter menu (no Rename, New Module, Manage Projects; adds Move left/right); page-header ⋯ and dot right-click only; Home tiles have none |
 | Manage projects (list, reorder, archive/restore, delete) | ✅ sheet, drag reorder | ✅ drag reorder, or ↑↓ buttons | ◐ no manage page; restore only inside Settings |
 | Archive / restore project | ✅ | ✅ | ◐ restore via Settings list only |
 | Delete project with confirmation | ✅ cascading-delete warning | ✅ | ✅ |
@@ -203,7 +204,7 @@ Headline gaps:
 | Global interface style (glass vs solid everywhere) | ✅ Liquid Glass / Solid setting | ◐ experimental "tinted search and menus" toggle only | ◐ translucent CSS on board cards only |
 | Card glass/solid style | ✅ own setting, real glass effect | ◐ "Acrylic" label over a translucent brush in dark mode only; light cards opaque white (no AcrylicBrush used) | ◐ Display menu picker; board cards only, Home blocks stay solid |
 | Per-project theme editor (≤3 colors, Auto/Light/Dark, intensity, grain) | ✅ Arc-style dot field, live preview, saves on close | ✅ same editor; swatch pages unlabelled | ✅ same editor incl. live preview |
-| Theme tint scope (window+sidebar / sidebar only / off) | ✅ | ✅ | ❌ no setting; theme always tints window, sidebar, and page |
+| Theme tint scope (window+sidebar / sidebar only / off) | ✅ | ✅ also project header only (default) | ❌ no setting; theme always tints window, sidebar, and page |
 | App icon picker, 10 styles × light/dark look | ✅ live Dock icon; Finder icon updates at next build | ✅ live window icon and matching Start Menu and taskbar shortcuts | ◐ name-only dropdown, no thumbnails; writes hicolor PNG |
 | Open at launch (Home or last project) | ✅ | ✅ | ◐ last project restored; no setting |
 | Settings storage | ✅ UserDefaults | ✅ `settings.json` beside the store | ✅ key=value file in XDG config |
@@ -317,7 +318,7 @@ binary on all three platforms, and the GUIs above simply don't expose them.
   height and hidden with the sidebar; sidebar peek with 350ms grace; AppKit menus as
   fallback when SwiftUI sidebar context menus don't appear; Show in Finder for the data
   file, backups, and connector folders.
-- **Windows:** Mica backdrop with theme wash/gradient/grain layering; separate Settings
+- **Windows:** Mica backdrop with project header tint by default and optional sidebar or window tint; separate Settings
   *window* (NavigationView) instead of a pane; Keyboard Shortcuts dialog (Ctrl+/); "tinted
   search and menus" experimental overlay tinting; runtime-generated multi-size `.ico` app
   icon; Settings buttons that copy `claude mcp add` commands for Windows and WSL; PATH

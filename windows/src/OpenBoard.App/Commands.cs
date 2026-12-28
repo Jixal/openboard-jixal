@@ -121,7 +121,7 @@ public static class Commands
             null,
             C("next-project", "Next Project", "", VirtualKey.Right, CtrlAlt, HasSpace, () => shell.Sidebar.ShowAdjacent(1), (VirtualKey.Tab, Ctrl)),
             C("previous-project", "Previous Project", "", VirtualKey.Left, CtrlAlt, HasSpace, () => shell.Sidebar.ShowAdjacent(-1), (VirtualKey.Tab, CtrlShift)),
-            C("all-projects", "All Projects…", "", VirtualKey.P, Ctrl, () => model.Projects.Count > 0, model.ShowProjectList),
+            C("all-projects", "Search Projects", "", VirtualKey.P, Ctrl, Always, model.FocusProjectSearch),
         });
         foreach (var (target, index) in model.Projects.Take(9).Select((item, position) => (item, position)))
         {

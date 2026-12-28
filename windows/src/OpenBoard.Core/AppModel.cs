@@ -65,7 +65,7 @@ public sealed record PinnedItem(Pin Pin, TaskItem? Task, Module? Module);
 public enum Presentation
 {
     Search, NewTask, ThemeEditor, IconEditor, ManageProjects, Archive, ProjectSettings,
-    ProjectDeletion, LaneRename, LaneDeletion, ModuleDeletion, TaskDeletion, AddLink, ModuleEditor, NewModule, ProjectList,
+    ProjectDeletion, LaneRename, LaneDeletion, ModuleDeletion, TaskDeletion, AddLink, ModuleEditor, NewModule,
 }
 
 public interface IPager
@@ -100,6 +100,7 @@ public sealed class AppModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action? Reloaded;
+    public event Action? ProjectSearchRequested;
 
     public IReadOnlyList<Project> Projects { get; private set; } = Array.Empty<Project>();
     public IReadOnlyList<Lane> Lanes { get; private set; } = Array.Empty<Lane>();
@@ -746,13 +747,6 @@ public sealed class AppModel : INotifyPropertyChanged
         set { if (Set(ref isManagingProjects, value) && value) Opened(Presentation.ManageProjects); }
     }
 
-    private bool isShowingProjectList;
-    public bool IsShowingProjectList
-    {
-        get => isShowingProjectList;
-        set { if (Set(ref isShowingProjectList, value) && value) Opened(Presentation.ProjectList); }
-    }
-
     private string? archiveProjectId;
     public string? ArchiveProjectId
     {
@@ -841,7 +835,6 @@ public sealed class AppModel : INotifyPropertyChanged
         : TaskAddingLink is not null ? Presentation.AddLink
         : ModuleBeingEdited is not null ? Presentation.ModuleEditor
         : IsCreatingModule ? Presentation.NewModule
-        : IsShowingProjectList ? Presentation.ProjectList
         : null;
 
     private bool isClosingPresentations;
@@ -867,7 +860,6 @@ public sealed class AppModel : INotifyPropertyChanged
             if (kept != Presentation.AddLink) TaskAddingLink = null;
             if (kept != Presentation.ModuleEditor) ModuleBeingEdited = null;
             if (kept != Presentation.NewModule) IsCreatingModule = false;
-            if (kept != Presentation.ProjectList) IsShowingProjectList = false;
         }
         finally
         {
@@ -893,7 +885,6 @@ public sealed class AppModel : INotifyPropertyChanged
         TaskAddingLink = null;
         ModuleBeingEdited = null;
         IsCreatingModule = false;
-        IsShowingProjectList = false;
         Changed(nameof(OpenPresentation));
     }
 
@@ -1100,10 +1091,10 @@ public sealed class AppModel : INotifyPropertyChanged
         IsCreatingModule = true;
     }
 
-    public void ShowProjectList()
+    public void FocusProjectSearch()
     {
         IsSidebarVisible = true;
-        IsShowingProjectList = true;
+        ProjectSearchRequested?.Invoke();
     }
 
     public string? ExportProjectJson(Project project) => Attempt(() => Store.ExportProjectJson(project.Id));

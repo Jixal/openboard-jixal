@@ -363,12 +363,17 @@ foreach ($theme in @('light', 'dark')) {
         Gone 'manage-projects'
     }
 
-    Step 'project list' {
+    Step 'inline project search' {
         Keys 'ctrl+p'
         Wait 'project-list-filter'
-        Shot 'project-list' -Screen
+        Gone 'spacebar-list'
+        Ui send-keys 'web' --via send-input | Out-Null
+        Wait 'sidebar-project-WEB'
+        Gone 'sidebar-project-READ'
+        Shot 'project-search'
         Keys 'esc'
-        Gone 'project-list-filter'
+        Wait 'project-list-filter'
+        Wait 'sidebar-project-READ'
     }
 
     Step 'mark done, archive, and restore from the menus' {

@@ -314,6 +314,18 @@ public sealed record SpaceTheme(string[] Stops, ThemeMode Mode, string Base, dou
             Grain + (other.Grain - Grain) * t);
     }
 
+    // Keep the entire gradient within the contrast range of the app's toolbar text.
+    public string HeaderColor(string color, bool dark)
+    {
+        var (r, g, b) = (Hsb.FromHex(color) ?? default).Rgb();
+        var amount = Strength(false, dark) * 0.85;
+        var lightest = Math.Max(r, Math.Max(g, b));
+        var darkest = Math.Min(r, Math.Min(g, b));
+        if (dark && lightest > 0.36) amount = Math.Min(amount, 0.22 / (lightest - 0.14));
+        if (!dark && darkest < 0.72) amount = Math.Min(amount, 0.25 / (0.97 - darkest));
+        return Hsb.Mix(dark ? "#1E1E22" : "#F9F9FB", color, amount);
+    }
+
     public double Strength(bool isWash, bool isDark) => isWash
         ? Intensity * (isDark ? 0.55 : 0.7) * 0.22
         : (0.25 + 0.55 * Intensity) * (isDark ? 0.8 : 1);

@@ -57,13 +57,20 @@ public sealed class ProjectTree(AppSettings settings)
         settings.Set(Folders, JsonSerializer.Serialize(choices));
     }
 
-    public Folder Build(IReadOnlyList<Project> projects)
+    public Folder Build(IReadOnlyList<Project> projects, string query = "")
     {
         var root = new Folder("", "");
+        var words = PaletteCommand.Words(query);
         foreach (var project in projects)
         {
+            var group = Choice(project.Id);
+            if (words.Length > 0)
+            {
+                var text = $"{project.Name} {project.Key} {group}";
+                if (!words.All(word => text.Contains(word, StringComparison.OrdinalIgnoreCase))) continue;
+            }
             var folder = root;
-            foreach (var segment in Choice(project.Id).Split('/', StringSplitOptions.RemoveEmptyEntries))
+            foreach (var segment in group.Split('/', StringSplitOptions.RemoveEmptyEntries))
                 folder = folder.Child(segment);
             folder.Projects.Add(project);
         }

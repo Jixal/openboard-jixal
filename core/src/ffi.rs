@@ -187,6 +187,7 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
             to_json(store.update_task_from(base, edited))
         }
         "projects" => to_json(store.projects(a.get("include_archived")?)),
+        "open_task_counts" => to_json(crate::db::open_task_counts(&store.connection())),
         "create_project" => to_json(store.create_project(a.get("name")?)),
         "create_project_from" => to_json(store.create_project_from(a.get::<NewProject>("draft")?)),
         "suggest_project_key" => to_json(store.suggest_project_key(a.get("name")?)),
@@ -444,6 +445,25 @@ mod tests {
         assert_eq!(history.as_array().unwrap().len(), 1);
         assert_eq!(history[0]["reply"], "Stopped");
         assert_eq!(store.task(id).unwrap().unwrap().agent_claim, "other");
+    }
+
+    #[test]
+    fn sidebar_counts_only_active_unfinished_work() {
+        let store = store();
+        let project = store.create_project("Work".into()).unwrap();
+        let lanes = store.lanes(project.id.clone()).unwrap();
+        let counts = || ok(call(&store, "open_task_counts", &json!({})));
+        assert_eq!(counts(), json!({}));
+        let first = store.create_task(lanes[0].id.clone(), "Backlog".into(), false).unwrap();
+        let second = store.create_task(lanes[1].id.clone(), "Next".into(), false).unwrap();
+        assert_eq!(counts()[&project.id], 2);
+        store.move_task(second.id, lanes.last().unwrap().id.clone(), 0).unwrap();
+        assert_eq!(counts()[&project.id], 1);
+        store.archive_task(first.id).unwrap();
+        assert_eq!(counts(), json!({}));
+        store.create_task(lanes[1].id.clone(), "Another".into(), false).unwrap();
+        store.set_project_archived(project.id, true).unwrap();
+        assert_eq!(counts(), json!({}));
     }
 
     #[test]

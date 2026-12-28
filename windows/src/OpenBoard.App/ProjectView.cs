@@ -14,6 +14,8 @@ namespace OpenBoard.App;
 public sealed class ProjectView
 {
     private readonly MainWindow shell;
+    private readonly ThemeBackdrop headerBackdrop;
+    internal void RefreshHeaderTheme() => headerBackdrop.Render();
     private readonly Grid root = new();
     private readonly Grid header = new() { Padding = new Thickness(24, 14, 16, 12) };
     private readonly ContentControl content = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
@@ -75,6 +77,7 @@ public sealed class ProjectView
     public ProjectView(MainWindow shell)
     {
         this.shell = shell;
+        headerBackdrop = new ThemeBackdrop(shell, projectHeader: true);
         board = new BoardView(shell);
         header.SizeChanged += (_, e) =>
         {
@@ -91,7 +94,10 @@ public sealed class ProjectView
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1) });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.Children.Add(header);
+        var toolbar = new Grid();
+        toolbar.Children.Add(headerBackdrop.Element);
+        toolbar.Children.Add(header);
+        root.Children.Add(toolbar);
         var divider = new Border { Background = Ui.Divider };
         Grid.SetRow(divider, 1);
         root.Children.Add(divider);
@@ -119,6 +125,7 @@ public sealed class ProjectView
     public void Render()
     {
         if (Model.SelectedProject is not { } project) return;
+        RefreshHeaderTheme();
         ((Border)root.Children[1]).Background = Ui.Divider;
         var page = (project.Id, Model.ProjectTab);
         var keepScroll = page == lastPage;

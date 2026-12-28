@@ -248,7 +248,12 @@ collapse its navigation. **Board** and **Tasks** show the same work in Kanban an
 **Decisions** filters the list by the Decision label and offers to create it if needed.
 Right-click a project and choose **Move to Sidebar Folder…** to assign a group such as
 `Work/Design`, or clear it to return to the top level. Only groups you create appear.
-Repository paths have no effect on the tree. Use Ctrl+P to find a project or drag rows to reorder them.
+Repository paths have no effect on the tree. Drag rows to reorder projects. Each row shows the
+open task count, project key and a menu for project actions. Press Ctrl+P to focus sidebar search,
+type a name, key or folder, and use the arrow keys and Enter to open a match. Escape clears the filter.
+
+Project colours appear behind the project title and toolbar by default. To change the tint location
+or turn it off, go to **Settings → Sidebar → Project theme**.
 
 ## Linux
 
