@@ -8,6 +8,74 @@ namespace OpenBoard.App;
 
 internal static class GitDialogs
 {
+    private static async Task<string?> PickFolder(MainWindow shell)
+    {
+        var picker = new Windows.Storage.Pickers.FolderPicker();
+        picker.FileTypeFilter.Add("*");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, shell.Handle);
+        return (await picker.PickSingleFolderAsync())?.Path;
+    }
+
+    public static async Task ImportProject(MainWindow shell)
+    {
+        var model = shell.Model;
+        if (model.ProjectDraft is not null) return;
+        var folder = new TextBox { PlaceholderText = @"C:\Projects\example" }.Id("import-project-path");
+        var name = new TextBox { Header = "Project name", PlaceholderText = "Name in OpenBoard" }.Id("import-project-name");
+        var key = new TextBox { Header = "Key", MaxLength = 5, CharacterCasing = CharacterCasing.Upper }.Id("import-project-key");
+        var codex = new CheckBox { Content = "Codex", IsChecked = true }.Id("import-project-codex");
+        var claude = new CheckBox { Content = "Claude Code", IsChecked = true }.Id("import-project-claude");
+        var error = Ui.Text("", wrap: true).Id("import-project-error");
+        var browse = Ui.Button("Browse…", async () =>
+        {
+            try
+            {
+                if (await PickFolder(shell) is { } path) folder.Text = path;
+            }
+            catch (Exception ex) { error.Text = ex.Message; }
+        }).Id("import-project-browse");
+        name.TextChanged += (_, _) =>
+        {
+            try { key.PlaceholderText = model.Store.SuggestProjectKey(name.Text.Trim()); }
+            catch (CoreException) { key.PlaceholderText = "AUTO"; }
+        };
+        var dialog = new ContentDialog
+        {
+            Title = "Import Project",
+            Content = Ui.Column(10,
+                Ui.Text("Choose the folder you open in Codex or Claude Code. This creates one top-level project. Past chats and tasks are not imported.", wrap: true),
+                Ui.BodyStrong("Project folder"), Ui.Columns("*,auto", folder, browse),
+                Ui.Columns("*,12,96", name, null, key),
+                Ui.BodyStrong("Set up AI tools"), Ui.Row(16, codex, claude),
+                Ui.Text("Selected tools get MCP access to your board, instructions and progress hooks in this folder. Only connect trusted folders. Reopen each client to review its prompts.",
+                    13, brush: Ui.TextSecondary, wrap: true), error),
+            PrimaryButtonText = "Import Project", CloseButtonText = "Cancel", IsPrimaryButtonEnabled = false,
+        };
+        void Validate() => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(folder.Text) && !string.IsNullOrWhiteSpace(name.Text);
+        folder.TextChanged += (_, _) => Validate();
+        name.TextChanged += (_, _) => Validate();
+        Project? created = null;
+        dialog.PrimaryButtonClick += async (_, e) =>
+        {
+            var deferral = e.GetDeferral();
+            var selected = new ProjectFolder(folder.Text.Trim(), codex.IsChecked == true, claude.IsChecked == true);
+            var title = name.Text.Trim();
+            var prefix = key.Text.Trim();
+            try
+            {
+                created = await Task.Run(() => model.Store.ImportProjectFolder(title, prefix, selected, CommandPath.Executable));
+            }
+            catch (CoreException ex) { error.Text = ex.UserMessage; e.Cancel = true; }
+            finally { deferral.Complete(); }
+        };
+        await shell.ShowDialog(dialog);
+        if (created is null) return;
+        model.Pager.FinishPending(model);
+        model.Reload();
+        model.Destination = Destination.Project(created.Id);
+        model.ProjectTab = ProjectTab.Overview;
+    }
+
     public static async Task Repository(MainWindow shell, Project project)
     {
         var model = shell.Model;
@@ -18,10 +86,7 @@ internal static class GitDialogs
         {
             try
             {
-                var picker = new Windows.Storage.Pickers.FolderPicker();
-                picker.FileTypeFilter.Add("*");
-                WinRT.Interop.InitializeWithWindow.Initialize(picker, shell.Handle);
-                if (await picker.PickSingleFolderAsync() is { } folder) path.Text = folder.Path;
+                if (await PickFolder(shell) is { } folder) path.Text = folder;
             }
             catch (Exception ex) { error.Text = ex.Message; }
         }).Id("project-folder-browse");
@@ -56,7 +121,6 @@ internal static class GitDialogs
             try
             {
                 await Task.Run(() => model.Store.SetFolder(project.Id, selected.Path, selected.Codex, selected.Claude, CommandPath.Executable));
-                shell.Sidebar.RefreshFolders();
             }
             catch (CoreException ex) { error.Text = ex.UserMessage; e.Cancel = true; }
             finally { deferral.Complete(); }

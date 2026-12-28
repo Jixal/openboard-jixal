@@ -93,6 +93,8 @@ public static class Commands
         {
             C("new-task", "New Work Item…", "", VirtualKey.N, Ctrl, Always, () => model.BeginNewTask()),
             C("new-project", "New Project…", "", VirtualKey.N, CtrlShift, Always, model.BeginNewProject),
+            C("import-project", "Import Project…", "", VirtualKey.None, None, () => model.ProjectDraft is null,
+                () => _ = GitDialogs.ImportProject(shell)),
             null,
             C("import", "Import…", "", VirtualKey.I, CtrlShift, Always, () => _ = DataTransfer.Import(shell)),
             C("export", "Export…", "", VirtualKey.E, CtrlShift, Always, () => _ = DataTransfer.Export(shell)),

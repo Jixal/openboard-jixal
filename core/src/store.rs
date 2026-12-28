@@ -61,44 +61,9 @@ impl ProjectStore {
     }
 
     pub fn create_project_from(&self, draft: NewProject) -> Result<Project, CoreError> {
-        let name = required_text(&draft.name, "Project name")?;
-        let theme_colors = normalized_theme_colors(&draft.theme_colors)?;
         let mut connection = self.connection();
         let transaction = db::write(&mut connection)?;
-        let id = db::new_id();
-        let key = if draft.key.trim().is_empty() {
-            db::unique_key(&transaction, &suggested_key(&name), &id)?
-        } else {
-            let key = normalized_key(&draft.key)?;
-            if db::key_is_taken(&transaction, &key, &id)? {
-                return Err(CoreError::invalid(format!("Another project already uses the key {key}.")));
-            }
-            key
-        };
-        let icon = draft.icon.trim();
-        let color = draft.color.trim();
-        let project = Project {
-            key,
-            // An empty icon is no icon (a dot), as with `update_project`.
-            icon: icon.to_string(),
-            color: if color.is_empty() {
-                PROJECT_COLORS[db::project_count(&transaction)? % PROJECT_COLORS.len()].to_string()
-            } else {
-                color.to_string()
-            },
-            id,
-            name,
-            notes: String::new(),
-            archived: false,
-            sort_order: db::next_project_order(&transaction)?,
-            created_at: db::now_millis(),
-            theme_colors,
-            theme_mode: draft.theme_mode,
-            theme_intensity: draft.theme_intensity.clamp(0, 100),
-            theme_grain: draft.theme_grain.clamp(0, 100),
-        };
-        db::upsert_project(&transaction, &project)?;
-        db::insert_default_lanes(&transaction, &project.id)?;
+        let project = insert_project(&transaction, draft)?;
         transaction.commit()?;
         Ok(project)
     }
@@ -1913,6 +1878,46 @@ fn updated_project(connection: &Connection, project: Project) -> Result<Project,
     };
     db::upsert_project(connection, &updated)?;
     Ok(updated)
+}
+
+pub(crate) fn insert_project(transaction: &Connection, draft: NewProject) -> Result<Project, CoreError> {
+    let name = required_text(&draft.name, "Project name")?;
+    let theme_colors = normalized_theme_colors(&draft.theme_colors)?;
+    let id = db::new_id();
+    let key = if draft.key.trim().is_empty() {
+        db::unique_key(transaction, &suggested_key(&name), &id)?
+    } else {
+        let key = normalized_key(&draft.key)?;
+        if db::key_is_taken(transaction, &key, &id)? {
+            return Err(CoreError::invalid(format!("Another project already uses the key {key}.")));
+        }
+        key
+    };
+    let icon = draft.icon.trim();
+    let color = draft.color.trim();
+    let project = Project {
+        key,
+        // An empty icon is no icon (a dot), as with `update_project`.
+        icon: icon.to_string(),
+        color: if color.is_empty() {
+            PROJECT_COLORS[db::project_count(transaction)? % PROJECT_COLORS.len()].to_string()
+        } else {
+            color.to_string()
+        },
+        id,
+        name,
+        notes: String::new(),
+        archived: false,
+        sort_order: db::next_project_order(transaction)?,
+        created_at: db::now_millis(),
+        theme_colors,
+        theme_mode: draft.theme_mode,
+        theme_intensity: draft.theme_intensity.clamp(0, 100),
+        theme_grain: draft.theme_grain.clamp(0, 100),
+    };
+    db::upsert_project(transaction, &project)?;
+    db::insert_default_lanes(transaction, &project.id)?;
+    Ok(project)
 }
 
 fn edit_settings(

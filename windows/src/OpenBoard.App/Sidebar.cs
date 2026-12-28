@@ -19,6 +19,7 @@ public sealed class SidebarView
     private ThemeBackdrop? peekBackdrop;
     private bool floating;
     private readonly Grid pages = new();
+    private readonly Grid draftArea = new();
     private readonly Grid projectArea = new();
     private readonly StackPanel treeRows = new() { Margin = new Thickness(8, 0, 8, 8) };
     private readonly ScrollViewer treeScroll;
@@ -27,6 +28,7 @@ public sealed class SidebarView
     private ProjectTree.Folder? folders;
     private string? treeSignature;
     private string? lastSelection;
+    private string? collapsedProject;
     private readonly StackPanel homeArea = new() { Margin = new Thickness(8, 4, 8, 4) };
     private readonly SolidColorBrush primaryInk = new();
     private readonly SolidColorBrush secondaryInk = new();
@@ -51,9 +53,9 @@ public sealed class SidebarView
         treeScroll = Ui.Scroll(treeRows).Id("sidebar-tree");
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.SizeChanged += (_, e) => pages.MaxHeight = e.NewSize.Height * 0.49;
+        root.SizeChanged += (_, e) => draftArea.MaxHeight = e.NewSize.Height * 0.72;
         root.Children.Add(homeArea);
-        Grid.SetRow(pages, 1);
+        Grid.SetRow(draftArea, 1);
         pages.Clip = new RectangleGeometry();
         pages.SizeChanged += (_, e) =>
         {
@@ -65,7 +67,7 @@ public sealed class SidebarView
         {
             if (!e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift)) Pager.OnWheel(e, root);
         }), true);
-        root.Children.Add(pages);
+        root.Children.Add(draftArea);
         Grid.SetRow(projectArea, 2);
         root.Children.Add(projectArea);
         host.Children.Add(root);
@@ -159,9 +161,6 @@ public sealed class SidebarView
         {
             RenderHome();
             Pager.RenderPages(pages);
-            pages.Visibility = Model.Destination.IsHome && Model.ProjectDraft is null &&
-                Model.RenamingProjectId is null && Model.ThemeEditorProjectId is null && Model.IconEditorProjectId is null &&
-                Pager.NeighborId is null && Model.Projects.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
             RenderProjectTree(dark);
         }
         finally
@@ -197,7 +196,7 @@ public sealed class SidebarView
         var parts = new System.Text.StringBuilder(256);
         parts.Append(dark).Append('|').Append(Ui.AccentColor).Append('|').Append(Model.Destination).Append('|').Append(Model.ProjectTab)
             .Append('|').Append(currentId).Append('|').Append(Pager.AnchorId).Append('|').Append(Pager.NeighborId).Append('|').Append(Pager.Direction)
-            .Append('|').Append(Model.RenamingProjectId)
+            .Append('|').Append(Model.RenamingProjectId).Append('|').Append(shell.Settings.String(SettingKey.WorkLayout))
             .Append('|').Append(folded).Append('|').Append(showPlanning)
             .Append('|').Append(Model.ModuleFilter).Append('|');
         foreach (var lf in Model.LabelFilter.OrderBy(id => id, StringComparer.Ordinal)) parts.Append(lf).Append(',');
@@ -227,7 +226,7 @@ public sealed class SidebarView
         homeArea.Children.Add(NavItem("", "Home", Model.Destination.IsHome, () => Model.Destination = Destination.Home, "sidebar-home"));
     }
 
-    private FrameworkElement NavItem(string glyph, string title, bool selected, Action click, string id, UIElement? trailing = null,
+    private Button NavItem(string glyph, string title, bool selected, Action? click, string id, UIElement? trailing = null,
         FrameworkElement? icon = null)
     {
         var pill = new Border
@@ -261,7 +260,7 @@ public sealed class SidebarView
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
-        row.Click += (_, _) => click();
+        if (click is not null) row.Click += (_, _) => click();
         row.Id(id, title);
         return row;
     }
@@ -282,17 +281,38 @@ public sealed class SidebarView
             return Ui.Unavailable("", "No Projects", "Create your first project to get started.",
                 Ui.Button("New Project", Model.BeginNewProject, accent: true).Id("sidebar-new-project"));
         }
-        var column = new StackPanel { Margin = new Thickness(8, 0, 8, 12) };
-        column.Children.Add(Header(project));
+        var column = new StackPanel { Margin = new Thickness(18, 0, 0, 6) };
         var isCurrent = Model.Destination.ProjectId == project.Id;
-        foreach (var tab in ProjectTabs.All)
+        var work = isCurrent && Model.ProjectTab == ProjectTab.WorkItems;
+        var list = shell.Settings.Choice(SettingKey.WorkLayout, WorkLayout.Kanban) == WorkLayout.List;
+        var decisions = work && Model.ShowingDecisions;
+        void Go(Action action)
         {
-            column.Children.Add(NavItem(tab.Glyph(), tab.Title(), isCurrent && Model.ProjectTab == tab, () =>
-            {
-                Model.Destination = Destination.Project(project.Id);
-                Model.ProjectTab = tab;
-            }, $"sidebar-tab-{AppSettings.RawValue(tab)}"));
+            Model.Destination = Destination.Project(project.Id);
+            action();
         }
+        void Tab(ProjectTab tab) => column.Children.Add(NavItem(tab.Glyph(), tab.Title(),
+            isCurrent && Model.ProjectTab == tab, () => Go(() => Model.ProjectTab = tab),
+            $"sidebar-tab-{AppSettings.RawValue(tab)}"));
+        Tab(ProjectTab.Overview);
+        column.Children.Add(NavItem(WorkLayout.Kanban.Glyph(), "Board", work && !list && !decisions,
+            () => Go(() => Model.ShowTaskLayout(WorkLayout.Kanban)), "sidebar-tab-workItems"));
+        column.Children.Add(NavItem(WorkLayout.List.Glyph(), "Tasks", work && list && !decisions,
+            () => Go(() => Model.ShowTaskLayout(WorkLayout.List)), "sidebar-tab-tasks"));
+        column.Children.Add(NavItem("\uE9D5", "Decisions", decisions, async () =>
+        {
+            Model.Destination = Destination.Project(project.Id);
+            if (Model.DecisionLabel is null)
+            {
+                if (!await shell.Confirm("Track decisions?", "This project has no Decision label. Create it to track decisions in the task list?",
+                    "Create label", destructive: false) || Model.Destination.ProjectId != project.Id) return;
+                Model.CreateLabel("Decision", "orange", project);
+            }
+            if (Model.DecisionLabel is { } label) Model.ShowTaskLayout(WorkLayout.List, label);
+        }, "sidebar-tab-decisions"));
+        Tab(ProjectTab.Chat);
+        Tab(ProjectTab.Modules);
+        Tab(ProjectTab.Labels);
         var pinned = Model.PinnedItems(project.Id);
         if (pinned.Count > 0)
         {
@@ -329,66 +349,36 @@ public sealed class SidebarView
                 }).ToList()));
             }
         }
-        var scroll = Ui.Scroll(column);
-        scroll.ContextFlyout = Parts.ProjectMenu(shell, project);
-        return scroll;
+        column.ContextFlyout = Parts.ProjectMenu(shell, project);
+        return column;
     }
 
-    private FrameworkElement Header(Project project)
+    private FrameworkElement RenameField(Project project)
     {
-        var icon = new Button
+        var box = new TextBox { Text = project.Name, FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }.Id("sidebar-rename-project");
+        var isComposing = Ui.TrackComposition(box);
+        var done = false;
+        void Commit()
         {
-            Content = Parts.ProjectIcon(project, 18, foreground: primaryInk),
-            Width = 36,
-            Height = 36,
-            Padding = new Thickness(0),
-            Background = Ui.Transparent,
-            BorderBrush = Ui.Transparent,
-        }.Tip("Change icon").Id("sidebar-project-icon");
-        icon.Click += (_, _) => Model.ChangeIcon(project);
-        iconAnchors[project.Id] = icon;
-
-        FrameworkElement name;
-        if (Model.RenamingProjectId == project.Id)
-        {
-            var box = new TextBox { Text = project.Name, FontSize = 16, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center }.Id("sidebar-rename-project");
-            var isComposing = Ui.TrackComposition(box);
-            var done = false;
-            void Commit()
-            {
-                if (done) return;
-                done = true;
-                var text = box.Text.Trim();
-                if (text.Length > 0 && text != project.Name) Model.RenameProject(project, text);
-                else Model.RenamingProjectId = null;
-            }
-            box.KeyDown += (_, e) =>
-            {
-                if (isComposing()) return;
-                if (e.Key == VirtualKey.Enter) { Commit(); e.Handled = true; }
-                if (e.Key == VirtualKey.Escape) { done = true; Model.RenamingProjectId = null; e.Handled = true; }
-            };
-            box.LostFocus += (_, _) => Commit();
-            box.Loaded += (_, _) =>
-            {
-                box.Focus(FocusState.Programmatic);
-                box.SelectAll();
-            };
-            name = box;
+            if (done) return;
+            done = true;
+            var text = box.Text.Trim();
+            if (text.Length > 0 && text != project.Name) Model.RenameProject(project, text);
+            else Model.RenamingProjectId = null;
         }
-        else
+        box.KeyDown += (_, e) =>
         {
-            var title = Ui.Text(project.Name.Length == 0 ? "Untitled" : project.Name, 16, FontWeights.SemiBold, primaryInk).Id("sidebar-project-name");
-            title.DoubleTapped += (_, _) => Model.BeginRename(project);
-            name = title;
-        }
-        var more = Ui.IconButton("", "Project menu", () => { }, 14).Id("sidebar-project-menu");
-        more.Flyout = Parts.ProjectMenu(shell, project);
-        var header = Ui.Columns("auto,*,auto", icon, name.Margin(6, 0, 4, 0), more);
-        header.Margin = new Thickness(4, 8, 0, 8);
-        header.ContextFlyout = Parts.ProjectMenu(shell, project);
-        headerAnchors[project.Id] = header;
-        return header;
+            if (isComposing()) return;
+            if (e.Key == VirtualKey.Enter) { Commit(); e.Handled = true; }
+            if (e.Key == VirtualKey.Escape) { done = true; Model.RenamingProjectId = null; e.Handled = true; }
+        };
+        box.LostFocus += (_, _) => Commit();
+        box.Loaded += (_, _) =>
+        {
+            box.Focus(FocusState.Programmatic);
+            box.SelectAll();
+        };
+        return box;
     }
 
     public void RegisterDraftAnchors(FrameworkElement icon, FrameworkElement form)
@@ -454,7 +444,7 @@ public sealed class SidebarView
     private int Index(Project project, PinnedItem item) =>
         Model.PinsFor(project.Id).ToList().FindIndex(pin => pin.Id == item.Pin.Id);
 
-    private FrameworkElement Section(string key, string title, List<FrameworkElement> rows)
+    private FrameworkElement Section(string key, string title, IEnumerable<FrameworkElement> rows)
     {
         var folded = shell.Settings.String(SettingKey.FoldedSidebarSections).Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
         var isFolded = folded.Contains(key);
@@ -505,8 +495,9 @@ public sealed class SidebarView
             var point = e.GetCurrentPoint(rows);
             if (!point.Properties.IsLeftButtonPressed) { Reset(); return; }
             if (target is null && !ProjectRowDrag.Starts(start, point.Position.Y)) return;
-            var buttons = rows.Children.OfType<Button>().ToList();
-            var index = ProjectRowDrag.Target(buttons.Select(row => ((double)row.ActualOffset.Y, row.ActualHeight)).ToList(),
+            var buttons = rows.Children.Select(row => row as Button ?? (row as Grid)?.Children.FirstOrDefault() as Button)
+                .OfType<Button>().Where(item => item.Tag is string).ToList();
+            var index = ProjectRowDrag.Target(buttons.Select(row => (row.TransformToVisual(rows).TransformPoint(default).Y, row.ActualHeight)).ToList(),
                 rows.ActualWidth, point.Position.X, point.Position.Y);
             var next = index < 0 ? null : buttons[index];
             if (target == next) return;
@@ -528,7 +519,7 @@ public sealed class SidebarView
         button.PointerCaptureLost += (_, _) => rows.DispatcherQueue.TryEnqueue(Reset);
     }
 
-    public void RefreshFolders()
+    private void RefreshFolders()
     {
         treeSource = null;
         lastSidebarKey = treeSignature = null;
@@ -545,7 +536,7 @@ public sealed class SidebarView
         var dialog = new ContentDialog
         {
             Title = $"Organize {project.Name}",
-            Content = Ui.Column(8, input, Ui.Text("Enter a new or existing folder. Use / for subfolders or leave blank for automatic grouping. Your files stay where they are.",
+            Content = Ui.Column(8, input, Ui.Text("Enter a new or existing folder. Use / for subfolders or leave blank to move the project to the top level. Your files stay where they are.",
                 13, brush: Ui.TextSecondary, wrap: true)),
             PrimaryButtonText = "Save", CloseButtonText = "Cancel",
         };
@@ -563,18 +554,29 @@ public sealed class SidebarView
 
     private void RenderProjectTree(bool dark)
     {
-        var selected = Model.Destination.ProjectId;
-        var signature = $"{selected}|{dark}|{Ui.AccentColor}";
+        var draft = Model.ProjectDraft is not null;
+        var selected = draft ? null : Model.Destination.ProjectId;
+        var signature = $"{selected}|{dark}|{Ui.AccentColor}|{draft}|{Model.RenamingProjectId}";
         if (treeSource != Model.Projects)
         {
             treeSource = Model.Projects;
-            folders = tree.Build(treeSource, p => Model.Attempt(() => Model.Store.Repository(p.Id)) ?? "");
+            folders = tree.Build(treeSource);
             treeSignature = null;
         }
         if (treeSignature == signature) return;
         treeSignature = signature;
         var reveal = selected is not null && selected != lastSelection;
+        if (lastSelection is { } oldSelection)
+        {
+            // Anchors retain their visual tree. Only the selected row and draft have flyouts.
+            iconAnchors.Remove(oldSelection);
+            headerAnchors.Remove(oldSelection);
+        }
+        if (selected != lastSelection) collapsedProject = null;
         lastSelection = selected;
+        if (pages.Parent is Panel previous) previous.Children.Remove(pages);
+        if (draft || Model.Projects.Count == 0) draftArea.Children.Add(pages);
+        pages.Visibility = selected is not null && selected == collapsedProject ? Visibility.Collapsed : Visibility.Visible;
         treeRows.Children.Clear();
         projectArea.Children.Clear();
         projectArea.RowDefinitions.Clear();
@@ -582,13 +584,16 @@ public sealed class SidebarView
         projectArea.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         listButton = Ui.IconButton("\uE8FD", "All projects (Ctrl+P)", Model.ShowProjectList, 15).Id("spacebar-list");
         var add = Ui.IconButton("\uE710", "New project (Ctrl+Shift+N)", Model.BeginNewProject, 15).Id("spacebar-new-project");
-        listButton.Foreground = add.Foreground = secondaryInk;
-        var heading = Ui.Columns("*,auto,auto", Ui.Text($"Projects  {Model.Projects.Count}", 13, FontWeights.SemiBold, secondaryInk),
-            listButton, add).Margin(18, 4, 8, 4);
+        var import = Ui.IconButton("\uE8B5", "Import Project…", () => _ = GitDialogs.ImportProject(shell), 15).Id("sidebar-import-project");
+        import.IsEnabled = !draft;
+        listButton.Foreground = add.Foreground = import.Foreground = secondaryInk;
+        var heading = Ui.Columns("*,auto,auto,auto", Ui.Text($"Projects  {Model.Projects.Count}", 13, FontWeights.SemiBold, secondaryInk),
+            listButton, import, add).Margin(12, 4, 6, 4);
         projectArea.Children.Add(heading);
         Grid.SetRow(treeScroll, 1);
         projectArea.Children.Add(treeScroll);
         foreach (var folder in folders!.Children) AddFolder(treeRows, folder, 0);
+        AddProjects(treeRows, folders, 0);
 
         void AddFolder(StackPanel parent, ProjectTree.Folder folder, int depth)
         {
@@ -618,35 +623,67 @@ public sealed class SidebarView
             };
             parent.Children.Add(header);
             parent.Children.Add(body);
-            var rows = new StackPanel { Margin = new Thickness(14 + depth * 12, 0, 0, 3) };
+            AddProjects(body, folder, depth + 1);
+            foreach (var child in folder.Children) AddFolder(body, child, depth + 1);
+        }
+
+        void AddProjects(StackPanel body, ProjectTree.Folder folder, int depth)
+        {
+            var rows = new StackPanel { Margin = new Thickness(depth * 12, 0, 0, 3) };
             body.Children.Add(rows);
             foreach (var project in folder.Projects)
             {
                 var active = project.Id == selected;
-                var button = (Button)NavItem("", project.Name, active, () => Pager.Show(project.Id, Model),
-                    $"sidebar-project-{project.Key}", icon: Parts.ProjectIcon(project, 15, foreground: primaryInk));
+                var arrow = Ui.Icon(active && pages.Visibility == Visibility.Visible ? "\uE70D" : "\uE76C", 10, secondaryInk);
+                var icon = Parts.ProjectIcon(project, 15, foreground: primaryInk);
+                var button = NavItem("", project.Name, active, null,
+                    $"sidebar-project-{project.Key}", icon: Ui.Row(8, arrow, icon));
+                FrameworkElement row = button;
+                button.Click += (_, _) =>
+                {
+                    if (!active) { Pager.Show(project.Id, Model); return; }
+                    var closing = pages.Visibility == Visibility.Visible;
+                    collapsedProject = closing ? project.Id : null;
+                    pages.Visibility = closing ? Visibility.Collapsed : Visibility.Visible;
+                    arrow.Glyph = closing ? "\uE76C" : "\uE70D";
+                    Describe();
+                    if (!closing) Reveal();
+                };
+                void Describe() => Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button,
+                    active && pages.Visibility == Visibility.Visible ? "Expanded" : "Collapsed");
+                Describe();
                 button.Tag = project.Id;
                 button.Tip($"{project.Name} ({project.Key})");
-                button.Height = 32;
+                button.Height = 34;
                 button.BorderThickness = new Thickness(1);
                 button.BorderBrush = Ui.Transparent;
                 button.ContextFlyout = Parts.ProjectMenu(shell, project);
                 EnableProjectDrag(rows, button, project.Id);
-                rows.Children.Add(button);
-                if (active && reveal) button.Loaded += (_, _) => button.DispatcherQueue.TryEnqueue(() =>
+                if (active)
                 {
-                    // Opening a project also resizes the tree to make room for its tabs.
-                    // Reveal the whole row after the new viewport has been measured.
-                    if (!button.IsLoaded || button.ActualHeight == 0 || Model.Destination.ProjectId != project.Id) return;
-                    var y = button.TransformToVisual(treeRows).TransformPoint(default).Y;
+                    var more = Ui.IconButton("\uE712", "Project menu", () => { }, 14).Id("sidebar-project-menu");
+                    more.Flyout = Parts.ProjectMenu(shell, project);
+                    row = Ui.Columns("*,auto", Model.RenamingProjectId == project.Id ? RenameField(project) : button, more);
+                    headerAnchors[project.Id] = row;
+                    iconAnchors[project.Id] = icon;
+                }
+                rows.Children.Add(row);
+                if (active) rows.Children.Add(pages);
+                if (active && reveal) row.Loaded += (_, _) => Reveal();
+
+                void Reveal() => row.DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (!row.IsLoaded || row.ActualHeight == 0 || Model.Destination.ProjectId != project.Id) return;
+                    treeScroll.UpdateLayout();
+                    var y = row.TransformToVisual(treeRows).TransformPoint(default).Y;
                     var top = treeScroll.VerticalOffset;
                     var height = treeScroll.ViewportHeight;
-                    if (y < top || y + button.ActualHeight > top + height)
-                        treeScroll.ChangeView(null, Math.Clamp(y - (height - button.ActualHeight) / 2,
+                    var span = row.ActualHeight + Math.Min(pages.ActualHeight, 5 * 38);
+                    if (y < top || y + span > top + height)
+                        treeScroll.ChangeView(null, Math.Clamp(y - Math.Max(0, (height - span) / 2),
                             0, treeScroll.ScrollableHeight), null, true);
                 });
             }
-            foreach (var child in folder.Children) AddFolder(body, child, depth + 1);
         }
     }
 

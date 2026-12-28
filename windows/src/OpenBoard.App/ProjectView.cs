@@ -339,11 +339,14 @@ public sealed class ProjectView
             if (headerRefreshSkipped && !headerRename.IsRenaming && Model.SelectedProject is { } refreshed) RenderHeader(refreshed);
             if (Model.SelectedProject is { } current && current.Id == project.Id) Model.ChangeIcon(current);
         };
+        var tabName = Model.ShowingDecisions ? "Decisions"
+            : tab == ProjectTab.WorkItems && Settings.Choice(SettingKey.WorkLayout, WorkLayout.Kanban) == WorkLayout.List
+            ? "Tasks" : tab.Title();
         var crumbs = Ui.Columns("auto,*,auto,auto",
             icon.Margin(-4, 0, 4, 0),
             titleHost,
             compact ? null : Ui.Icon("", 10, Ui.TextTertiary).Margin(0, 0, 8, 0),
-            compact ? null : Ui.Text(tab.Title(), 14, null, Ui.TextSecondary).Id("project-tab-title"));
+            compact ? null : Ui.Text(tabName, 14, null, Ui.TextSecondary).Id("project-tab-title"));
         crumbs.VerticalAlignment = VerticalAlignment.Center;
         crumbs.Margin = new Thickness(0, 0, 10, 0);
         if (tab == ProjectTab.WorkItems && Model.ModuleFilter is { } moduleId && Model.Modules.FirstOrDefault(module => module.Id == moduleId) is { } scoped)

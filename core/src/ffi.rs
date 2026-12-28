@@ -160,6 +160,13 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
     Ok(match method {
         "project_repository" => to_json(store.project_repository(a.get("project_id")?).map(Option::unwrap_or_default)),
         "project_folder" => to_json(store.project_folder(a.get("project_id")?)),
+        "import_project_folder" => to_json(crate::agent_setup::import_project(
+            store,
+            a.get("name")?,
+            a.get("key")?,
+            crate::ProjectFolder { path: a.get("path")?, codex: a.get("codex")?, claude: a.get("claude")? },
+            a.get("executable")?,
+        )),
         "set_project_folder" => to_json(store.set_project_folder(
             a.get("project_id")?,
             a.get("path")?,
@@ -437,6 +444,24 @@ mod tests {
         assert_eq!(history.as_array().unwrap().len(), 1);
         assert_eq!(history[0]["reply"], "Stopped");
         assert_eq!(store.task(id).unwrap().unwrap().agent_claim, "other");
+    }
+
+    #[test]
+    fn import_project_folder_is_atomic_and_prevents_duplicates() {
+        let store = store();
+        let root = std::env::temp_dir().join(format!("board-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let mut args = json!({"name":"Paper", "key":"PP", "path":root, "codex":true,"claude":false,"executable":""});
+        assert!(call(&store, "import_project_folder", &args).get("error").is_some());
+        assert!(store.projects(true).unwrap().is_empty());
+        args["codex"] = json!(false);
+        let project = ok(call(&store, "import_project_folder", &args));
+        assert_eq!(project["key"], "PP");
+        args["name"] = json!("Duplicate");
+        args["key"] = json!("COPY");
+        assert!(call(&store, "import_project_folder", &args).get("error").is_some());
+        assert_eq!(store.projects(true).unwrap().len(), 1);
+        std::fs::remove_dir(root).unwrap();
     }
 
     #[test]

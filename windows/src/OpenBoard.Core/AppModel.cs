@@ -587,6 +587,18 @@ public sealed class AppModel : INotifyPropertyChanged
         return true;
     }
 
+    public TaskLabel? DecisionLabel => Labels.FirstOrDefault(label =>
+        label.Name.Equals("Decision", StringComparison.OrdinalIgnoreCase));
+
+    public bool ShowingDecisions => ProjectTab == ProjectTab.WorkItems && DecisionLabel is { } label &&
+        LabelFilter.Count == 1 && LabelFilter.Contains(label.Id);
+
+    public void ShowTaskLayout(WorkLayout layout, TaskLabel? label = null)
+    {
+        ShowWorkItems(label: label);
+        Settings.Set(SettingKey.WorkLayout, layout);
+    }
+
     public void ShowWorkItems(Module? module = null, TaskLabel? label = null)
     {
         ClearFilters();

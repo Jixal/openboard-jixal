@@ -22,19 +22,19 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (133 feature rows; a cell's first
+Counts generated mechanically from the tables below (135 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 106 | 11 | 16 | 133 |
-| Windows | 100 | 22 | 11 | 133 |
-| Linux | 43 | 52 | 38 | 133 |
+| macOS | 106 | 11 | 18 | 135 |
+| Windows | 102 | 22 | 11 | 135 |
+| Linux | 43 | 52 | 40 | 135 |
 
 Headline gaps:
 
 - **Windows** alone can dispatch local Codex and Claude Code work from Project Chat.
-  Windows also has a collapsible project tree. Agent setup is available on all three platforms.
+  Windows also has expandable project navigation, optional manual groups and folder import. Agent setup is available on all three platforms.
 - **macOS** is the most complete GUI (only one with full connector management, commit details,
   read-only outside-link chips), but like Linux it has **no internal task links in the
   GUI** — Windows has them fully, and the core/UniFFI bridge exposes them unused. Board
@@ -64,7 +64,8 @@ Headline gaps:
 | One-open-at-a-time overlay rule | ✅ 15 presentation cases, mutually exclusive | ✅ Presentation enum, mutually exclusive | ◐ modal dialogs independent; no central arbitration |
 | Close dialogs by clicking outside | ❌ sheets close by button or Esc; ⌘K search closes on an outside click | ✅ setting, on by default; a menu open over the dialog closes first, and unsaved edits ask | ❌ |
 | Sidebar and keyboard project switching | ✅ ⌃1–9, ⌥⌘←/→, ⌘P list | ✅ named rows, Alt+1–9, Ctrl+Alt+←/→, Ctrl+P list | ◐ Alt+1–9 and dots (all shown, no 4-dot scroll window); no prev/next shortcut, no project list |
-| Collapsible project folders | ❌ | ✅ local nested groups, automatic grouping by linked directory, persistent collapse state | ❌ |
+| Collapsible project folders | ❌ | ✅ top-level projects by default, manual nested groups with persistent folding | ❌ |
+| Expandable project navigation with task and decision shortcuts | ❌ | ✅ Board, Tasks, Decisions, Chat, Overview, Modules and Labels | ❌ |
 | Swipe/wheel pager between projects | ✅ trackpad swipe over the sidebar, rubber-band + overscroll "+" page | ✅ horizontal wheel over the sidebar (Shift-wheel anywhere) + overscroll "+" page | ◐ sideways scroll over the sidebar steps one project; no slide, overscroll page, or theme blend |
 | Mouse back/forward buttons switch project | ✅ buttons 3/4 over the sidebar, while swipe switching is on | ✅ XButton1/2 anywhere in the window, always on | ❌ |
 | Drag to reorder projects | ✅ system drag; target dot shows its icon (no insertion line) | ✅ drag rows within a folder, use ↑↓ in Manage Projects for global order | ❌ (menu Move left/right only) |
@@ -73,6 +74,7 @@ Headline gaps:
 
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
+| Import a local project folder in one step | ❌ | ✅ File → Import Project or sidebar, optional client setup, duplicate checks | ❌ |
 | Create project | ✅ draft page slid in past last project | ✅ draft page slid in past last project | ◐ modal form |
 | Suggested/derived project key while typing | ✅ live suggestion + "Tasks show as KEY-1" preview | ◐ suggestion placeholder + live hint; key box takes 10 chars, core refuses over 5 on Create | ◐ no live suggestion; empty key derived by core at create; field capped at 5 chars |
 | Rename project inline | ✅ double-click title, ⌃⌘R, menu | ✅ double-click the name in the sidebar or page header, Ctrl+Alt+R, menu; a click on either icon changes it | ◐ project form only |

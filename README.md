@@ -70,6 +70,16 @@ Try it with test data: File › Import… and pick `samples/sample-data.json`.
 
 ## Connect Codex and Claude Code
 
+On Windows, use **File → Import Project…** or the import button beside **Projects** to
+register a new local project from Codex or Claude Code. Choose its working folder, enter the
+name you want in OpenBoard, and accept or edit the suggested key. Select the clients to
+configure and click **Import Project**. A duplicate link or configuration conflict leaves
+the board unchanged. Existing projects use **Project Folder…** instead.
+
+New projects appear only when you add them. Import connects a working folder and starts an
+empty board. To bring across earlier work, ask the agent in the original conversation to
+compare open tasks and decisions with the board, then add only missing items.
+
 Open **Project Folder…** in the project menu on Windows or Linux, or **Project Settings → Project folder**
 on Mac. Choose the folder you open in your coding tool. Both clients are selected on a first link.
 Uncheck either to skip it. For an existing Git link, select the clients you want and save.
@@ -233,10 +243,12 @@ already restored, use `-Offline`. Keep shortcuts and agent configuration pointed
 Close the running app before switching builds. Older packages remain on disk and may be unable
 to read a newer database.
 
-The Windows sidebar groups linked projects by directory. Unlinked projects start under **Other projects**.
-Click a folder to collapse it. Right-click a project and choose **Move to Sidebar Folder…** to assign
-a group such as `Work/Design`, or clear it to restore automatic grouping. Sidebar folders are local
-and never move files. Use Ctrl+P to find a project or drag a row within its folder to change order.
+The Windows sidebar lists each project at the top level by default. Click its name to expand or
+collapse its navigation. **Board** and **Tasks** show the same work in Kanban and list layouts.
+**Decisions** filters the list by the Decision label and offers to create it if needed.
+Right-click a project and choose **Move to Sidebar Folder…** to assign a group such as
+`Work/Design`, or clear it to return to the top level. Only groups you create appear.
+Repository paths have no effect on the tree. Use Ctrl+P to find a project or drag rows to reorder them.
 
 ## Linux
 

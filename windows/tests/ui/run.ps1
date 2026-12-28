@@ -120,9 +120,13 @@ foreach ($theme in @('light', 'dark')) {
 
     Step 'project overview' {
         Wait 'sidebar-tree'
-        Invoke-Ui 'sidebar-folder-Other projects'
-        Gone 'sidebar-project-WEB'
-        Invoke-Ui 'sidebar-folder-Other projects'
+        Wait 'sidebar-import-project'
+        Gone 'sidebar-folder-Other projects'
+        Invoke-Ui 'sidebar-project-WEB'
+        Wait 'sidebar-tab-tasks'
+        Wait 'sidebar-tab-decisions'
+        Invoke-Ui 'sidebar-project-WEB'
+        Gone 'sidebar-tab-tasks'
         Invoke-Ui 'sidebar-project-WEB'
         Keys 'ctrl+1'
         Wait 'overview-stats'

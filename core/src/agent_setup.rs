@@ -98,6 +98,39 @@ impl ProjectStore {
     }
 }
 
+/// Only the desktop import dialog can request creation and installation together.
+pub(crate) fn import_project(
+    store: &ProjectStore,
+    name: String,
+    key: String,
+    mut selected: ProjectFolder,
+    executable: String,
+) -> Result<crate::Project> {
+    selected.path = folder(&selected.path)?;
+    if selected.path.is_empty() {
+        return Err(CoreError::invalid("Choose a project folder."));
+    }
+    let mut conn = store.connection();
+    let tx = db::write(&mut conn)?;
+    let existing = tx
+        .query_row(
+            "SELECT p.name,p.key FROM project p LEFT JOIN project_repository r ON p.id=r.project_id
+             WHERE r.path=?1 OR p.name=?2 COLLATE NOCASE ORDER BY r.path=?1 DESC LIMIT 1",
+            params![selected.path, name.trim()],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        )
+        .optional()?;
+    if let Some((name, key)) = existing {
+        return Err(CoreError::invalid(format!(
+            "This name or folder already belongs to {name} ({key}). Check Manage Projects or choose another name or folder."
+        )));
+    }
+    let draft = crate::NewProject { key, ..crate::NewProject::named(name) };
+    let project = crate::store::insert_project(&tx, draft)?;
+    save(tx, &project, selected, executable)?;
+    Ok(project)
+}
+
 pub(crate) fn save(
     tx: db::Write<'_>,
     project: &crate::Project,

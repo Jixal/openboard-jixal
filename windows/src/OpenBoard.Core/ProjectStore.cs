@@ -71,6 +71,8 @@ public sealed class ProjectStore : IDisposable
     public TaskItem UpdateTask(TaskItem task) => Call<TaskItem>("update_task_preserving_commit", new { task });
     public string Repository(string projectId) => Call<string>("project_repository", new { project_id = projectId });
     public ProjectFolder Folder(string projectId) => Call<ProjectFolder>("project_folder", new { project_id = projectId });
+    public Project ImportProjectFolder(string name, string key, ProjectFolder folder, string executable) =>
+        Call<Project>("import_project_folder", new { name, key, folder.Path, folder.Codex, folder.Claude, executable });
     public void SetFolder(string projectId, string path, bool codex, bool claude, string executable) =>
         Run("set_project_folder", new { project_id = projectId, path, codex, claude, executable });
     public void SetRepository(string projectId, string? path) => Run("set_project_repository", new { project_id = projectId, path });
