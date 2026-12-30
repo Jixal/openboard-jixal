@@ -34,7 +34,10 @@ public sealed class MainWindow : Window
     private readonly Grid titleBar = new() { Height = 48 };
     // SemiBold, so the wordmark doesn't read as another menu and still matches the rest of the Windows UI. Same weight in both themes.
     private readonly Image titleBarIcon = new() { Width = 16, Height = 16, Margin = new Thickness(16, 0, 10, 0) };
-    private readonly TextBlock titleBarName = Ui.Text("OpenBoard", 14, FontWeights.SemiBold).Margin(0, 0, 12, 0);
+    private readonly TextBlock titleBarName = Ui.Title("OpenBoard", 22).Margin(0, 0, 14, 0);
+    private readonly Canvas stripes = Brand.Stripes(full: true);
+    private readonly Canvas creamEnd = Brand.Stripes(full: false);
+    private readonly ColumnDefinition stripesColumn = new() { Width = new GridLength(Brand.StripesWidth) };
     private readonly Border sidebarOutline = new()
     {
         Width = 17, Height = 14, BorderThickness = new Thickness(1.25), CornerRadius = new CornerRadius(3),
@@ -142,7 +145,6 @@ public sealed class MainWindow : Window
         Title = "OpenBoard";
         ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-        SystemBackdrop = new MicaBackdrop { Kind = Microsoft.UI.Composition.SystemBackdrops.MicaKind.Base };
         AppIcon.Apply(this, Settings);
         RestoreBounds();
         Ui.IsDark = Settings.Choice(SettingKey.Appearance, AppAppearance.System) switch
@@ -157,6 +159,7 @@ public sealed class MainWindow : Window
         model.Pager = Sidebar.Pager;
         palette = new SearchPalette(this);
 
+        Accent.Attach(Root.Resources);
         BuildLayout();
         ApplyAppearance();
         Content = Root;
@@ -234,8 +237,14 @@ public sealed class MainWindow : Window
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        titleBar.ColumnDefinitions.Add(stripesColumn);
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(140) });
-        titleBar.Background = Ui.Solid(Colors.Transparent);
+        titleBarName.CharacterSpacing = 64;
+        foreach (var banner in new[] { stripes, creamEnd })
+        {
+            Grid.SetColumnSpan(banner, 7);
+            titleBar.Children.Add(banner);
+        }
         titleBar.Children.Add(titleBarIcon);
         Grid.SetColumn(titleBarName, 1);
         titleBar.Children.Add(titleBarName);
@@ -248,7 +257,11 @@ public sealed class MainWindow : Window
         titleBar.Children.Add(search);
         Root.Children.Add(titleBar);
         SetTitleBar(titleBar);
-        titleBar.SizeChanged += (_, _) => UpdateTitleBarRegions();
+        titleBar.SizeChanged += (_, _) =>
+        {
+            LayoutBanner();
+            UpdateTitleBarRegions();
+        };
         sidebarToggleButton.SizeChanged += (_, _) => UpdateTitleBarRegions();
         menuBar.SizeChanged += (_, _) => UpdateTitleBarRegions();
         search.SizeChanged += (_, _) => UpdateTitleBarRegions();
@@ -276,7 +289,7 @@ public sealed class MainWindow : Window
             sidebarMotion.Snap(clamped);
             sidebarColumn.Width = new GridLength(clamped);
             LayoutSidebar(clamped, clamped);
-            if (Settings.Choice(SettingKey.ThemeTint, ThemeTint.Window) == ThemeTint.Sidebar) Backdrop.Render();
+            if (Settings.Choice(SettingKey.ThemeTint, ThemeTint.Off) == ThemeTint.Sidebar) Backdrop.Render();
         };
         sidebarGrip.Finished += () => Settings.Set(SettingKey.SidebarWidth, sidebarColumn.Width.Value);
         sidebarGrip.CurrentWidth = () => sidebarColumn.Width.Value;
@@ -512,9 +525,24 @@ public sealed class MainWindow : Window
         source.SetRegionRects(NonClientRegionKind.Passthrough, new[] { Rect(sidebarToggleButton), Rect(menuBar), Rect(palette.TitleBarButton()) });
     }
 
+    /// The stripes give way to the menus and the search box in a narrow window; the cream end stays.
+    private void LayoutBanner()
+    {
+        var shown = !Ui.HighContrast;
+        var full = titleBar.ActualWidth >= 1240;
+        stripes.Visibility = shown && full ? Visibility.Visible : Visibility.Collapsed;
+        creamEnd.Visibility = shown && !full ? Visibility.Visible : Visibility.Collapsed;
+        stripesColumn.Width = new GridLength(!shown ? 0 : full ? Brand.StripesWidth : Brand.CreamWidth);
+    }
+
     public void UpdateChromeTheme()
     {
-        var titleDark = Backdrop.TitleBarIsDark();
+        // The banner is charcoal in both themes, over any project theme.
+        var banner = !Ui.HighContrast;
+        var titleDark = banner || Ui.IsDark;
+        Root.Background = Ui.WindowBackground;
+        titleBar.Background = banner ? Ui.HexBrush(Brand.Charcoal) : Ui.Transparent;
+        LayoutBanner();
         titleBar.RequestedTheme = titleDark ? ElementTheme.Dark : ElementTheme.Light;
         var saved = Ui.IsDark;
         Ui.IsDark = titleDark;
@@ -526,11 +554,15 @@ public sealed class MainWindow : Window
             var bar = AppWindow.TitleBar;
             bar.ButtonBackgroundColor = Colors.Transparent;
             bar.ButtonInactiveBackgroundColor = Colors.Transparent;
-            bar.ButtonForegroundColor = Ui.TextPrimaryColor;
-            bar.ButtonHoverBackgroundColor = Ui.IsDark ? Ui.Argb(0x15, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x0F, 0, 0, 0);
-            bar.ButtonHoverForegroundColor = Ui.TextPrimaryColor;
-            bar.ButtonPressedBackgroundColor = Ui.IsDark ? Ui.Argb(0x0B, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x0A, 0, 0, 0);
-            bar.ButtonInactiveForegroundColor = Ui.IsDark ? Ui.Argb(0x5D, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x5C, 0, 0, 0);
+            // The caption buttons sit on the cream end of the banner.
+            var inkDark = !banner && Ui.IsDark;
+            var ink = banner ? Ui.Hex(Brand.Charcoal) : Ui.TextPrimaryColor;
+            bar.ButtonForegroundColor = ink;
+            bar.ButtonHoverBackgroundColor = inkDark ? Ui.Argb(0x15, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x1A, 0, 0, 0);
+            bar.ButtonHoverForegroundColor = ink;
+            bar.ButtonPressedBackgroundColor = inkDark ? Ui.Argb(0x0B, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x26, 0, 0, 0);
+            bar.ButtonPressedForegroundColor = ink;
+            bar.ButtonInactiveForegroundColor = inkDark ? Ui.Argb(0x5D, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x8C, 0, 0, 0);
         }
         finally
         {
@@ -715,11 +747,11 @@ public sealed class MainWindow : Window
         sidebarMotion.AnimateTo(target, SpringParameters.Panel, value =>
         {
             LayoutSidebar(Math.Clamp(value, 0, width), width);
-            if (Settings.Choice(SettingKey.ThemeTint, ThemeTint.Window) == ThemeTint.Sidebar) Backdrop.Render();
+            if (Settings.Choice(SettingKey.ThemeTint, ThemeTint.Off) == ThemeTint.Sidebar) Backdrop.Render();
         }, () =>
         {
             LayoutSidebar(target, width);
-            if (Settings.Choice(SettingKey.ThemeTint, ThemeTint.Window) == ThemeTint.Sidebar) Backdrop.Render();
+            if (Settings.Choice(SettingKey.ThemeTint, ThemeTint.Off) == ThemeTint.Sidebar) Backdrop.Render();
         });
         LayoutSidebar(sidebarColumn.Width.Value, width);
     }
@@ -865,12 +897,12 @@ public sealed class MainWindow : Window
         {
             peekWidth = Math.Clamp(value, 0, width);
             LayoutSidebar(0, width);
-            if (Settings.Choice(SettingKey.ThemeTint, ThemeTint.Window) == ThemeTint.Sidebar) Backdrop.Render();
+            if (Settings.Choice(SettingKey.ThemeTint, ThemeTint.Off) == ThemeTint.Sidebar) Backdrop.Render();
         }, () =>
         {
             peekWidth = target;
             LayoutSidebar(0, width);
-            if (Settings.Choice(SettingKey.ThemeTint, ThemeTint.Window) == ThemeTint.Sidebar) Backdrop.Render();
+            if (Settings.Choice(SettingKey.ThemeTint, ThemeTint.Off) == ThemeTint.Sidebar) Backdrop.Render();
         });
         LayoutSidebar(0, width);
     }

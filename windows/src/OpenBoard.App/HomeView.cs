@@ -81,7 +81,7 @@ public sealed class HomeView
         var project = Model.ProjectOf(task);
         var grid = Ui.Columns("auto,auto,*,auto,auto,auto",
             Parts.KindIcon(task.Kind, 14).Margin(0, 0, 10, 0),
-            Ui.Text(Model.Identifier(task), 12, FontWeights.Medium, Ui.TextSecondary).Width(64),
+            Ui.Code(Model.Identifier(task)).Width(64),
             Ui.Text(task.Title, 14, null, task.Status == TaskStatus.Done ? Ui.TextSecondary : Ui.TextPrimary),
             task.Priority is Priority.Urgent or Priority.High ? Parts.PriorityIcon(task.Priority, done: task.Status == TaskStatus.Done).Margin(8, 0, 0, 0) : null,
             task.DueDate is { } due ? Parts.DueChip(due, task.Status == TaskStatus.Done).Margin(8, 0, 0, 0) : null,

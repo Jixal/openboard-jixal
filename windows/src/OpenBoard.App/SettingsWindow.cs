@@ -80,7 +80,6 @@ public sealed class SettingsWindow : Window
         this.shell = shell;
         Title = "OpenBoard Settings";
         ExtendsContentIntoTitleBar = true;
-        SystemBackdrop = new MicaBackdrop();
         var owned = WindowSizing.AttachOwner(this, shell);
         if (OwnedWindowPolicy.ShouldHideFromSwitchers(owned))
         {
@@ -89,6 +88,8 @@ public sealed class SettingsWindow : Window
         AppIcon.Apply(this, Settings);
         PlaceDefault();
 
+        var resources = root.Resources;
+        Accent.Attach(resources);
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         titleBarIcon.Source = AppIcon.Source(Settings);
@@ -197,6 +198,7 @@ public sealed class SettingsWindow : Window
         Closed += (_, _) =>
         {
             closed = true;
+            Accent.Detach(resources);
             highlightTimer.Stop();
             Settings.Changed -= OnSettingChanged;
             if (!shell.IsClosing) shell.Activate();
@@ -253,6 +255,7 @@ public sealed class SettingsWindow : Window
         Ui.IsDark = root.ActualTheme == ElementTheme.Dark;
         try
         {
+            root.Background = Ui.WindowBackground;
             caption.Foreground = Ui.TextPrimary;
             AppWindow.TitleBar.ButtonForegroundColor = Ui.TextPrimaryColor;
             AppWindow.TitleBar.ButtonHoverForegroundColor = Ui.TextPrimaryColor;
@@ -381,7 +384,7 @@ public sealed class SettingsWindow : Window
             Padding = new Thickness(16, 12, 16, 12),
             CornerRadius = new CornerRadius(4),
             Background = highlighted ? Ui.Solid(Ui.AccentColor with { A = 0x18 }) : Ui.CardBackground,
-            BorderBrush = highlighted ? Ui.Accent : Ui.CardStroke,
+            BorderBrush = highlighted ? Ui.Selection : Ui.CardStroke,
             BorderThickness = new Thickness(highlighted ? 1.5 : 1),
             Opacity = enabled ? 1 : 0.5,
             IsHitTestVisible = enabled,
@@ -478,7 +481,7 @@ public sealed class SettingsWindow : Window
     {
         yield return Card(SettingEntry.Appearance, "Light, dark, or the same as Windows.", Choice(SettingKey.Appearance, AppAppearance.System, value => value.Title(), "setting-appearance"), "");
         var accents = new FlowPanel { Spacing = 6 };
-        var current = Settings.Choice(SettingKey.Accent, AccentChoice.System);
+        var current = Settings.Choice(SettingKey.Accent, AccentChoice.Amber);
         foreach (var choice in Enum.GetValues<AccentChoice>())
         {
             var color = choice.Hex() is { } hex ? Ui.Hex(hex) : Accent.SystemColor;
@@ -488,7 +491,7 @@ public sealed class SettingsWindow : Window
                 Height = 24,
                 CornerRadius = new CornerRadius(12),
                 Background = Ui.Solid(color),
-                BorderBrush = choice == current ? Ui.TextPrimary : (choice == AccentChoice.System ? Ui.Solid(Microsoft.UI.Colors.White) : Ui.Transparent),
+                BorderBrush = choice == current ? Ui.TextPrimary : (choice == AccentChoice.System ? Ui.Solid(Ui.OffWhite) : Ui.Transparent),
                 BorderThickness = new Thickness(choice == current ? 2.5 : 1),
             };
             var button = new Button { Content = dot, Padding = new Thickness(4), MinWidth = 32, Background = Ui.Transparent, BorderThickness = new Thickness(0) }
@@ -529,7 +532,7 @@ public sealed class SettingsWindow : Window
     {
         if (Model.SpaceProject is { } boardProject)
             yield return Footnote($"These board options apply to {boardProject.Name}.");
-        yield return Card(SettingEntry.CardStyle, "Acrylic cards let the project's theme show through the board.", Choice(SettingKey.CardStyle, CardStyle.Glass, value => value.Title(), "setting-card-style"), "");
+        yield return Card(SettingEntry.CardStyle, "Acrylic cards let the project's theme show through the board.", Choice(SettingKey.CardStyle, CardStyle.Solid, value => value.Title(), "setting-card-style"), "");
         yield return Heading("Show on cards");
         yield return Card(SettingEntry.ShowTaskId, null, Switch(SettingKey.ShowTaskId, "setting-show-id"));
         yield return Card(SettingEntry.ShowPriority, null, Switch(SettingKey.ShowPriority, "setting-show-priority"));
@@ -588,7 +591,7 @@ public sealed class SettingsWindow : Window
                 Child = new Image { Source = AppIcon.Bitmap(style, look, 128), Width = 56, Height = 56 },
                 Padding = new Thickness(6),
                 CornerRadius = new CornerRadius(12),
-                BorderBrush = style == chosen ? Ui.Accent : Ui.Transparent,
+                BorderBrush = style == chosen ? Ui.Selection : Ui.Transparent,
                 BorderThickness = new Thickness(2.5),
                 HorizontalAlignment = HorizontalAlignment.Center,
             };
@@ -613,7 +616,7 @@ public sealed class SettingsWindow : Window
         if (revealedSettingId == SettingEntry.AppIcon.Id)
         {
             iconCard.Background = Ui.Solid(Ui.AccentColor with { A = 0x18 });
-            iconCard.BorderBrush = Ui.Accent;
+            iconCard.BorderBrush = Ui.Selection;
             iconCard.BorderThickness = new Thickness(1.5);
         }
         settingCards[SettingEntry.AppIcon.Id] = iconCard;

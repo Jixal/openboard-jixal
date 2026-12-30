@@ -202,7 +202,7 @@ build output.
 Download `OpenBoard-windows-x64.zip` or
 `OpenBoard-windows-arm64.zip` from
 [Releases](https://github.com/igorsyrbu/openboard/releases), unzip it anywhere, and run
-`OpenBoard.exe`. It needs Windows 10 version 2004 or later (Windows 11 for Mica).
+`OpenBoard.exe`. It needs Windows 10 version 2004 or later.
 The archive includes the .NET and Windows App SDK runtimes; no separate redistributable is needed.
 `bin\openboard.exe` is the agent command.
 Settings › General › “Add openboard to PATH” makes it available in every terminal. Data lives in

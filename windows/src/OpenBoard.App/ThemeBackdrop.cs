@@ -94,13 +94,6 @@ public sealed class ThemeBackdrop
         return CurrentTheme().Mode switch { ThemeMode.Dark => true, ThemeMode.Light => false, _ => Ui.IsDark };
     }
 
-    public bool TitleBarIsDark()
-    {
-        var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Header);
-        if (Accessibility.HighContrast || tint != ThemeTint.Window || (shell.Model.Projects.Count == 0 && shell.Model.ProjectDraft is null)) return Ui.IsDark;
-        return CurrentTheme().Mode switch { ThemeMode.Dark => true, ThemeMode.Light => false, _ => Ui.IsDark };
-    }
-
     private void LayoutGrain(Size size)
     {
         var columns = (int)Math.Ceiling(size.Width / 256);

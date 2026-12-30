@@ -54,8 +54,34 @@ public static class Parts
         return Ui.Icon(ProjectIcons.Glyph(icon), size, foreground ?? Ui.TextPrimary).Center();
     }
 
-    public static FrameworkElement StatusIcon(TaskStatus status, double size = 14) =>
-        Ui.Icon(status.Glyph(), size, status.Color() is { } hex ? SymbolColor(hex) : Ui.TextSecondary).Tip(status.Title());
+    public static FrameworkElement StatusIcon(TaskStatus status, double size = 14, Brush? ink = null) =>
+        Ui.Icon(status.Glyph(), size, ink ?? (LaneColors.Icon(status, Ui.IsDark) is { } hex ? Ui.HexBrush(hex) : Ui.TextSecondary)).Tip(status.Title());
+
+    public static FrameworkElement LaneIcon(IReadOnlyList<Lane> lanes, Lane lane) =>
+        StatusIcon(lane.Status, ink: LaneColors.Icon(lanes, lane, Ui.IsDark) is { } hex ? Ui.HexBrush(hex) : null);
+
+    /// Everything on a lane's heading, whose fill is the same in both themes.
+    public static Brush LaneInk => Ui.HexBrush(LaneColors.Ink);
+    public static Brush LaneBadge => Ui.HexBrush(LaneColors.Ink, 0.14);
+
+    public static Grid LaneHeading(Grid content, string hex, CornerRadius corners)
+    {
+        content.Background = Ui.HexBrush(hex);
+        content.CornerRadius = corners;
+        content.MinHeight = 38;
+        return content;
+    }
+
+    public static Button OnLaneHeading(this Button button)
+    {
+        button.Foreground = LaneInk;
+        button.VerticalAlignment = VerticalAlignment.Center;
+        button.Resources["ButtonForegroundPointerOver"] = LaneInk;
+        button.Resources["ButtonForegroundPressed"] = LaneInk;
+        button.Resources["ButtonBackgroundPointerOver"] = Ui.HexBrush(LaneColors.Ink, 0.12);
+        button.Resources["ButtonBackgroundPressed"] = Ui.HexBrush(LaneColors.Ink, 0.2);
+        return button;
+    }
 
     public static FrameworkElement KindIcon(TaskKind kind, double size = 14) =>
         Ui.Icon(kind.Glyph(), size, SymbolColor(kind.Color())).Tip(kind.Title());
@@ -78,7 +104,7 @@ public static class Parts
                     Text = "!",
                     FontSize = size * 0.8,
                     FontWeight = FontWeights.Bold,
-                    Foreground = Ui.Solid(Microsoft.UI.Colors.White),
+                    Foreground = Ui.Solid(Ui.OffWhite),
                     HorizontalAlignment = HorizontalAlignment.Center,
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, -2, 0, 0),

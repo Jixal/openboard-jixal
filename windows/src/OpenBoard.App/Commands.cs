@@ -202,7 +202,7 @@ public static class Commands
         bar.Items.Clear();
         foreach (var (title, items) in Menus(shell))
         {
-            var menu = new MenuBarItem { Title = title };
+            var menu = new MenuBarItem { Title = title, FontFamily = Ui.Body };
             if (Ui.UsesTintedOverlays)
             {
                 menu.Resources["MenuFlyoutPresenterBackground"] = Ui.OverlayBackground();

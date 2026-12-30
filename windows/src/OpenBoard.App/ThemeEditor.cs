@@ -20,7 +20,7 @@ public static class ThemeEditor
     {
         new[] { "#E5484D", "#F76B15", "#FFC53D", "#46A758", "#12A594", "#0090FF", "#3E63DD", "#8E4EC6", "#D6409F" },
         new[] { "#F4C2C2", "#F8D5B5", "#F6E7A8", "#C8E6C0", "#B8E3DC", "#BBD8F2", "#C9C8F2", "#DCC6EE", "#F1C4DD" },
-        new[] { "#FFFFFF", "#E4E4E4", "#C4C4C4", "#9C9C9C", "#747474", "#4E4E4E", "#2C2C2C", "#000000" },
+        new[] { "#FAF8F5", "#E4E4E4", "#C4C4C4", "#9C9C9C", "#747474", "#4E4E4E", "#2C2C2C", "#000000" },
     };
 
     public static FrameworkElement Build(MainWindow shell, Project project)
@@ -148,7 +148,7 @@ public static class ThemeEditor
                 Width = 28,
                 Height = 28,
                 Fill = fill,
-                Stroke = Ui.Solid(Colors.White),
+                Stroke = Ui.Solid(Ui.OffWhite),
             };
             markers[i] = marker;
             handleLayer.Children.Add(marker);
@@ -353,7 +353,7 @@ public static class ThemeEditor
             var dark = EditorIsDark();
             var navInk = Ui.Solid(dark ? Ui.Argb(0xC5, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x9E, 0, 0, 0));
             var strokeInk = Ui.Solid(dark ? Ui.Argb(0x28, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x24, 0, 0, 0));
-            var activeRing = Ui.Solid(dark ? Colors.White : Ui.Argb(0xE4, 0, 0, 0));
+            var activeRing = Ui.Solid(dark ? Ui.OffWhite : Ui.Argb(0xE4, 0, 0, 0));
             var prev = new Button
             {
                 Content = Ui.Icon("", 10, navInk),
@@ -474,7 +474,7 @@ public static class ThemeEditor
             Width = 10,
             Height = 30,
             CornerRadius = new CornerRadius(5),
-            Background = Ui.Solid(Colors.White),
+            Background = Ui.Solid(Ui.OffWhite),
             BorderBrush = Ui.Solid(Ui.Argb(0x33, 0, 0, 0)),
             BorderThickness = new Thickness(1),
             IsHitTestVisible = false,
@@ -637,7 +637,7 @@ public static class ThemeEditor
         syncThemeBrushes = () =>
         {
             var dark = EditorIsDark();
-            var primary = Ui.Solid(dark ? Ui.Argb(0xFF, 0xFF, 0xFF, 0xFF) : Ui.Argb(0xE4, 0, 0, 0));
+            var primary = Ui.Solid(dark ? Ui.OffWhite : Ui.Argb(0xE4, 0, 0, 0));
             var secondary = Ui.Solid(dark ? Ui.Argb(0xC5, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x9E, 0, 0, 0));
             var tertiary = Ui.Solid(dark ? Ui.Argb(0x87, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x68, 0, 0, 0));
             var subtle = Ui.Solid(dark ? Ui.Argb(0x11, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x0A, 0, 0, 0));
@@ -648,7 +648,7 @@ public static class ThemeEditor
             waveBg.Background = subtle;
             waveBg.BorderBrush = stroke;
             waveLine.Stroke = tertiary;
-            waveThumb.Background = dark ? Ui.Solid(Colors.White) : Ui.Solid(Ui.Argb(0xFF, 0x20, 0x20, 0x24));
+            waveThumb.Background = dark ? Ui.Solid(Ui.OffWhite) : Ui.Solid(Ui.Argb(0xFF, 0x20, 0x20, 0x24));
             waveThumb.BorderBrush = dark ? Ui.Solid(Ui.Argb(0x33, 0, 0, 0)) : Ui.Solid(Ui.Argb(0x33, 0xFF, 0xFF, 0xFF));
             dialRing.Stroke = tertiary;
             dialTick.Stroke = primary;

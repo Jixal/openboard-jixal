@@ -275,7 +275,7 @@ public sealed class SearchPalette
                 Ui.Text(project.Key, 12, FontWeights.SemiBold, Ui.TextSecondary)),
             { Task: { } task } => Ui.Columns("auto,auto,*,auto,auto",
                 Parts.KindIcon(task.Kind, 14).Margin(0, 0, 10, 0),
-                Ui.Text(Model.Identifier(task), 12, FontWeights.Medium, Ui.TextSecondary).Width(64),
+                Ui.Code(Model.Identifier(task)).Width(64),
                 Strike(Ui.Text(task.Title, 14), task.Status == TaskStatus.Done),
                 Parts.StatusIcon(task.Status).Margin(8, 0, 8, 0),
                 ProjectBadge(Model.ProjectOf(task))),

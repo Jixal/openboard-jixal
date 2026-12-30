@@ -35,6 +35,8 @@ public sealed partial class SidebarView
     private readonly SolidColorBrush secondaryInk = new();
     private readonly SolidColorBrush tertiaryInk = new();
     private readonly SolidColorBrush subtleFill = new();
+    private readonly SolidColorBrush selectedFill = new();
+    private readonly SolidColorBrush selectedInk = new();
     private Flyout? openFlyout;
     private string? openFlyoutKey;
     private string? lastSidebarKey;
@@ -126,7 +128,7 @@ public sealed partial class SidebarView
             root.Children.Insert(0, peekBackdrop.Element);
         }
         var dark = shell.Backdrop.SidebarIsDark();
-        root.Background = Ui.HexBrush(dark ? "#202020" : "#F3F3F3");
+        root.Background = Ui.HexBrush(dark ? "#202122" : "#F7F5F2");
         root.BorderBrush = Ui.CardStroke;
         peekBackdrop.Element.Opacity = 1;
         peekBackdrop.Blend = shell.Backdrop.Blend;
@@ -138,10 +140,12 @@ public sealed partial class SidebarView
         UpdatePeekTheme();
         var dark = shell.Backdrop.SidebarIsDark();
         root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
-        primaryInk.Color = dark ? Ui.Argb(0xFF, 0xFF, 0xFF, 0xFF) : Ui.Argb(0xE4, 0, 0, 0);
-        secondaryInk.Color = dark ? Ui.Argb(0xC5, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x9E, 0, 0, 0);
-        tertiaryInk.Color = dark ? Ui.Argb(0x87, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x72, 0, 0, 0);
-        subtleFill.Color = dark ? Ui.Argb(0x0F, 0xFF, 0xFF, 0xFF) : Ui.Argb(0x09, 0, 0, 0);
+        primaryInk.Color = Ui.Hex(dark ? "#F7F3EC" : "#242222");
+        secondaryInk.Color = Ui.Hex(dark ? "#B8AFA3" : "#655C55");
+        tertiaryInk.Color = Ui.Hex(dark ? "#8F877C" : "#8A7F74");
+        subtleFill.Color = dark ? Ui.Argb(0x18, 0xF7, 0xF3, 0xEC) : Ui.Argb(0x14, 0x24, 0x22, 0x22);
+        selectedFill.Color = Ui.Hex(dark ? "#3D3E3B" : "#242222");
+        selectedInk.Color = Ui.Hex("#FAF8F5");
         shell.UpdateChromeTheme();
     }
 
@@ -230,39 +234,46 @@ public sealed partial class SidebarView
     }
 
     private Button NavItem(string glyph, string title, bool selected, Action? click, string id, UIElement? trailing = null,
-        FrameworkElement? icon = null)
+        FrameworkElement? icon = null, bool parent = false)
     {
         var pill = new Border
         {
             Width = 3,
-            Height = 16,
-            CornerRadius = new CornerRadius(1.5),
             Background = Ui.Accent,
             Visibility = selected ? Visibility.Visible : Visibility.Collapsed,
-            VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = HorizontalAlignment.Left,
         };
+        // The open project stays quieter than its selected page below it.
+        var ink = selected && !parent ? selectedInk : primaryInk;
+        var fill = parent ? subtleFill : selectedFill;
         var content = Ui.Columns("auto,*,auto",
-            (UIElement?)icon ?? Ui.Icon(glyph, 16, primaryInk).Margin(0, 0, 12, 0),
-            Ui.Text(title, 14, selected ? FontWeights.SemiBold : FontWeights.Normal, primaryInk),
+            (UIElement?)icon ?? Ui.Icon(glyph, 16, ink).Margin(0, 0, 12, 0),
+            Ui.Text(title, 14, selected ? FontWeights.SemiBold : FontWeights.Normal, ink),
             trailing);
         if (icon is not null) icon.Margin = new Thickness(0, 0, 12, 0);
         var grid = new Grid();
         grid.Children.Add(content);
         content.Margin = new Thickness(12, 0, 8, 0);
+        content.VerticalAlignment = VerticalAlignment.Center;
         grid.Children.Add(pill);
         var row = new Button
         {
             Content = grid,
             Height = 36,
             CornerRadius = new CornerRadius(4),
-            Background = selected ? subtleFill : Ui.Transparent,
+            Background = selected ? fill : Ui.Transparent,
             Margin = new Thickness(0, 1, 0, 1),
             Padding = new Thickness(0),
             BorderThickness = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
         };
+        if (selected)
+        {
+            row.Resources["ButtonBackgroundPointerOver"] = fill;
+            row.Resources["ButtonBackgroundPressed"] = fill;
+        }
         if (click is not null) row.Click += (_, _) => click();
         row.Id(id, title);
         return row;
@@ -348,7 +359,7 @@ public sealed partial class SidebarView
                     {
                         Model.Destination = Destination.Project(project.Id);
                         Model.ShowWorkItems(label: label);
-                    }, $"sidebar-label-{label.Name}", icon: new Grid { Width = 16, Children = { Ui.Dot(Ui.Token(label.Color), 9).Center() } });
+                    }, $"sidebar-label-{label.Name}", icon: new Grid { Width = 16, Children = { Ui.Dot(Ui.Themed(Ui.IsDark || selected, () => Ui.Token(label.Color)), 9).Center() } });
                 }).ToList()));
             }
         }
@@ -400,7 +411,7 @@ public sealed partial class SidebarView
         {
             var selected = Model.SelectedTaskId == task.Id;
             row = NavItem("", task.Title, selected, () => Model.Open(task), $"sidebar-pin-{Model.Identifier(task)}",
-                icon: Parts.KindIcon(task.Kind, 14).Width(16));
+                icon: Ui.Themed(Ui.IsDark || selected, () => Parts.KindIcon(task.Kind, 14).Width(16)));
             row.ContextFlyout = Ui.Menu(
                 Ui.Item("Open", () => Model.Open(task), ""),
                 Ui.Item("Unpin from Sidebar", () => Model.Unpin(PinKind.Task, task.Id), ""),
@@ -752,7 +763,7 @@ public sealed partial class SidebarView
                     ? Ui.Icon("\uE735", 12, Ui.Accent).Id($"sidebar-star-{project.Key}", "Starred")
                     : null;
                 var button = NavItem("", project.Name, active, null,
-                    $"sidebar-project-{project.Key}", Ui.Row(6, count, key).Margin(5, 0, 0, 0), Ui.Row(5, arrow, icon, star));
+                    $"sidebar-project-{project.Key}", Ui.Row(6, count, key).Margin(5, 0, 0, 0), Ui.Row(5, arrow, icon, star), parent: true);
                 if (star is not null) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{project.Name}, starred");
                 var more = Ui.IconButton("\uE712", $"Manage {project.Name}", () => { }, 13)
                     .Id(active ? "sidebar-project-menu" : $"sidebar-project-menu-{project.Key}");
