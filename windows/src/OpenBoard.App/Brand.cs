@@ -41,32 +41,33 @@ public static class Brand
     };
 
     /// Flat diagonals at the right end of the title bar, 48 high. The caption buttons sit on the cream.
-    /// Coordinates count left from the window's right edge.
+    /// Coordinates count left from the window's right edge, so each point is moved right by the banner's width.
     public static Canvas Stripes(bool full)
     {
+        var width = full ? 570 : 233;
         var canvas = new Canvas
         {
-            Width = 0,
+            Width = width,
             Height = 48,
             IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Top,
         };
         AutomationProperties.SetAccessibilityView(canvas, AccessibilityView.Raw);
-        if (full) canvas.Children.Add(Shape(Tone, (-570, 48), (-487, 0), (-311, 0), (-311, 48)));
-        canvas.Children.Add(Shape(Cream, (-150, 0), (0, 0), (0, 48), (-233, 48)));
+        if (full) canvas.Children.Add(Shape(width, Tone, (-570, 48), (-487, 0), (-311, 0), (-311, 48)));
+        canvas.Children.Add(Shape(width, Cream, (-150, 0), (0, 0), (0, 48), (-233, 48)));
         if (!full) return canvas;
-        canvas.Children.Add(Shape(Amber, (-404, 48), (-321, 0), (-255, 0), (-338, 48)));
-        canvas.Children.Add(Shape(Sage, (-338, 48), (-255, 0), (-150, 0), (-233, 48)));
-        canvas.Children.Add(Shape(Teal, (-338, 48), (-296.5, 24), (-296.5, 48)));
-        canvas.Children.Add(Shape(Coral, (-296.5, 24), (-265.5, 42), (-276, 48), (-296.5, 48)));
+        canvas.Children.Add(Shape(width, Amber, (-404, 48), (-321, 0), (-255, 0), (-338, 48)));
+        canvas.Children.Add(Shape(width, Sage, (-338, 48), (-255, 0), (-150, 0), (-233, 48)));
+        canvas.Children.Add(Shape(width, Teal, (-338, 48), (-296.5, 24), (-296.5, 48)));
+        canvas.Children.Add(Shape(width, Coral, (-296.5, 24), (-265.5, 42), (-276, 48), (-296.5, 48)));
         return canvas;
     }
 
-    private static Polygon Shape(string hex, params (double X, double Y)[] points)
+    private static Polygon Shape(double width, string hex, params (double X, double Y)[] points)
     {
         var corners = new PointCollection();
-        foreach (var (x, y) in points) corners.Add(new Point(x, y));
+        foreach (var (x, y) in points) corners.Add(new Point(width + x, y));
         return new Polygon { Points = corners, Fill = Ui.HexBrush(hex) };
     }
 }

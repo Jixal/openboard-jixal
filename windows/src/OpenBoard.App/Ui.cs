@@ -631,8 +631,8 @@ public static class Accent
             }
             else
             {
-                dictionary.Remove("AccentButtonBackground" + state);
-                dictionary.Remove("AccentButtonForeground" + state);
+                if (dictionary.ContainsKey("AccentButtonBackground" + state)) dictionary.Remove("AccentButtonBackground" + state);
+                if (dictionary.ContainsKey("AccentButtonForeground" + state)) dictionary.Remove("AccentButtonForeground" + state);
             }
         }
     }
