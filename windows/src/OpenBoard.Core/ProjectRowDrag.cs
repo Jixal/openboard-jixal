@@ -1,6 +1,6 @@
 namespace OpenBoard.Core;
 
-/// Dragging a project within a sidebar folder.
+/// Dragging sidebar projects and categories.
 public static class ProjectRowDrag
 {
     /// A press that moves less than this is still a click.
@@ -9,6 +9,25 @@ public static class ProjectRowDrag
     public const double Reach = 1;
 
     public static bool Starts(double from, double to) => Math.Abs(to - from) >= Threshold;
+
+    public static bool InsertAfter(double y, double height) => y >= height / 2;
+
+    // The store removes the source before inserting at the requested index.
+    public static int InsertionIndex(int source, int target, bool after) =>
+        target + (after ? 1 : 0) - (source < target ? 1 : 0);
+
+    // Each slot is immediately before a header. Expanded contents belong to
+    // the preceding category, and the last slot is before Uncategorized.
+    public static int CategorySlot(IEnumerable<double> headerCenters, double y)
+    {
+        var slot = 0;
+        foreach (var center in headerCenters)
+        {
+            if (y < center) break;
+            slot++;
+        }
+        return slot;
+    }
 
     public static int Target(IReadOnlyList<(double Top, double Height)> rows, double width, double x, double y)
     {
