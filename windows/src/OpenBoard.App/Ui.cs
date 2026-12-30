@@ -571,69 +571,102 @@ public static class Accent
         resources["SystemAccentColorDark1"] = brand ? deep : Ui.Darken(color, 0.2);
         resources["SystemAccentColorDark2"] = brand ? Ui.Darken(deep, 0.15) : Ui.Darken(color, 0.4);
         resources["SystemAccentColorDark3"] = brand ? Ui.Darken(deep, 0.3) : Ui.Darken(color, 0.6);
-        foreach (var theme in new[] { "Light", "Dark" }) ApplyButtons(resources, theme, brand);
+        foreach (var theme in new[] { "Light", "Dark" }) ApplyButtons(theme, brand);
     }
 
-    /// The stock controls write in pure white in dark mode and open pure white surfaces in light mode.
+    /// Overrides for the stock controls. App resources look in merged dictionaries before their own theme
+    /// dictionaries, so these only win as the last merged dictionary, after XamlControlsResources.
+    private static readonly ResourceDictionary Overrides = new();
+
+    /// The stock controls write in pure white in dark mode, and open pure white fields and menus in light mode.
     public static void ApplySurfaces(ResourceDictionary resources)
     {
+        if (!resources.MergedDictionaries.Contains(Overrides)) resources.MergedDictionaries.Add(Overrides);
         foreach (var theme in new[] { "Light", "Dark" })
         {
             Ui.Themed(theme == "Dark", () =>
             {
-                var dictionary = Theme(resources, theme);
+                var dictionary = Theme(theme);
                 foreach (var key in Inks) dictionary[key] = Ui.TextPrimary;
+                foreach (var key in InksOnAccent) dictionary[key] = InkOnFill;
                 foreach (var key in Surfaces) dictionary[key] = Ui.SolidLayer;
+                dictionary["NavigationViewContentBackground"] = Ui.Layer;
+                dictionary["NavigationViewContentGridBorderBrush"] = Ui.CardStroke;
                 return dictionary;
             });
         }
     }
 
+    /// On the accent fill of a stock control: a light mark on the dark fill of light mode, and the other way round.
+    private static Brush InkOnFill => Ui.IsDark ? Ui.HexBrush(Brand.Charcoal) : Ui.Solid(Ui.OffWhite);
+
     private static readonly string[] Inks =
     {
-        "ButtonForeground", "ButtonForegroundPointerOver",
-        "ToggleButtonForeground", "ToggleButtonForegroundPointerOver",
-        "ComboBoxForeground", "ComboBoxForegroundFocused", "ComboBoxItemForeground", "ComboBoxItemForegroundPointerOver",
-        "ComboBoxItemForegroundSelected", "ComboBoxItemForegroundSelectedPointerOver", "ComboBoxItemForegroundSelectedUnfocused",
-        "TextControlForeground", "TextControlForegroundPointerOver", "TextControlForegroundFocused",
-        "MenuFlyoutItemForeground", "MenuFlyoutItemForegroundPointerOver", "MenuFlyoutItemForegroundPressed",
-        "MenuFlyoutSubItemForeground", "MenuFlyoutSubItemForegroundPointerOver", "MenuFlyoutSubItemForegroundSubMenuOpened",
-        "ToggleMenuFlyoutItemForeground", "ToggleMenuFlyoutItemForegroundPointerOver",
-        "NavigationViewItemForeground", "NavigationViewItemForegroundPointerOver", "NavigationViewItemForegroundSelected",
-        "NavigationViewItemForegroundSelectedPointerOver", "CalendarDatePickerTextForegroundSelected",
-        "ContentDialogForeground", "ToolTipForeground", "CheckBoxForegroundUnchecked", "CheckBoxForegroundChecked",
+        "ButtonForeground", "ButtonForegroundPointerOver", "CalendarDatePickerForeground",
+        "CalendarDatePickerTextForegroundSelected", "CalendarViewBlackoutForeground", "CalendarViewCalendarItemForeground",
+        "CalendarViewForeground", "CalendarViewHeaderNavigationButtonForeground",
+        "CalendarViewHeaderNavigationButtonForegroundPointerOver", "CalendarViewOutOfScopeHoverForeground",
+        "CheckBoxForegroundChecked", "CheckBoxForegroundCheckedPointerOver", "CheckBoxForegroundCheckedPressed",
+        "CheckBoxForegroundIndeterminate", "CheckBoxForegroundIndeterminatePointerOver",
+        "CheckBoxForegroundIndeterminatePressed", "CheckBoxForegroundUnchecked", "CheckBoxForegroundUncheckedPointerOver",
+        "CheckBoxForegroundUncheckedPressed", "ComboBoxDropDownForeground", "ComboBoxForeground",
+        "ComboBoxForegroundFocused", "ComboBoxForegroundFocusedPressed", "ComboBoxForegroundPointerOver",
+        "ComboBoxHeaderForeground", "ComboBoxItemForeground", "ComboBoxItemForegroundPointerOver",
+        "ComboBoxItemForegroundSelected", "ComboBoxItemForegroundSelectedPointerOver",
+        "ComboBoxItemForegroundSelectedUnfocused", "ContentDialogForeground", "DefaultTextForegroundThemeBrush",
+        "InfoBarMessageForeground", "InfoBarTitleForeground", "ListViewItemForeground", "ListViewItemForegroundPointerOver",
+        "ListViewItemForegroundPressed", "ListViewItemForegroundSelected", "ListViewItemForegroundSelectedPointerOver",
+        "ListViewItemForegroundSelectedPressed", "MenuBarItemForeground", "MenuFlyoutItemForeground",
+        "MenuFlyoutItemForegroundPointerOver", "MenuFlyoutItemForegroundPressed", "MenuFlyoutSubItemForeground",
+        "MenuFlyoutSubItemForegroundPointerOver", "MenuFlyoutSubItemForegroundPressed",
+        "MenuFlyoutSubItemForegroundSubMenuOpened", "NavigationViewButtonForegroundPointerOver",
+        "NavigationViewItemForeground", "NavigationViewItemForegroundChecked",
+        "NavigationViewItemForegroundCheckedPointerOver", "NavigationViewItemForegroundPointerOver",
+        "NavigationViewItemForegroundSelected", "NavigationViewItemForegroundSelectedPointerOver",
+        "SelectorBarItemForeground", "SelectorBarItemForegroundSelected", "TextControlForeground",
+        "TextControlForegroundFocused", "TextControlForegroundPointerOver", "ToggleButtonForeground",
+        "ToggleButtonForegroundIndeterminate", "ToggleButtonForegroundIndeterminatePointerOver",
+        "ToggleButtonForegroundPointerOver", "ToggleSwitchContentForeground", "ToggleSwitchHeaderForeground",
+        "ToolTipForeground", "ToolTipForegroundBrush",
+    };
+
+    private static readonly string[] InksOnAccent =
+    {
+        "CalendarViewTodayBlackoutForeground", "CalendarViewTodayForeground", "CalendarViewTodaySelectedInnerBorderBrush",
+        "CheckBoxCheckGlyphForegroundChecked", "CheckBoxCheckGlyphForegroundCheckedPointerOver",
+        "CheckBoxCheckGlyphForegroundIndeterminate", "CheckBoxCheckGlyphForegroundIndeterminatePointerOver",
+        "CheckBoxCheckGlyphForegroundUnchecked", "CheckBoxCheckGlyphForegroundUncheckedPointerOver",
+        "CheckBoxCheckGlyphForegroundUncheckedPressed", "ListViewItemCheckBrush", "ListViewItemDragForeground",
+        "ListViewItemMultiArrangeOverlayTextBorder", "ToggleButtonForegroundChecked",
+        "ToggleButtonForegroundCheckedPointerOver", "ToggleSwitchKnobFillOn", "ToggleSwitchKnobFillOnPointerOver",
+        "ToggleSwitchKnobFillOnPressed",
     };
 
     private static readonly string[] Surfaces =
     {
-        "MenuFlyoutPresenterBackground", "FlyoutPresenterBackground", "ComboBoxDropDownBackground", "ToolTipBackground",
-        "ContentDialogBackground", "ContentDialogTopOverlay", "TextControlBackgroundFocused",
+        "AutoSuggestBoxSuggestionsListBackground", "CalendarViewBackground", "ComboBoxDropDownBackground",
+        "ContentDialogBackground", "ContentDialogTopOverlay", "FlyoutPresenterBackground", "MenuFlyoutPresenterBackground",
+        "TextControlBackgroundFocused", "ToolTipBackgroundBrush",
     };
 
-    private static ResourceDictionary Theme(ResourceDictionary resources, string theme)
+    private static ResourceDictionary Theme(string theme)
     {
-        if (!resources.ThemeDictionaries.TryGetValue(theme, out var found))
-            resources.ThemeDictionaries[theme] = found = new ResourceDictionary();
+        if (!Overrides.ThemeDictionaries.TryGetValue(theme, out var found))
+            Overrides.ThemeDictionaries[theme] = found = new ResourceDictionary();
         return (ResourceDictionary)found;
     }
 
     /// The default button of a dialog is amber like the app's own, in both themes.
-    private static void ApplyButtons(ResourceDictionary resources, string theme, bool brand)
+    private static void ApplyButtons(string theme, bool brand)
     {
-        var dictionary = Theme(resources, theme);
+        var dictionary = Theme(theme);
         var fills = new[] { ("", Ui.AccentColor), ("PointerOver", Ui.Lighten(Ui.AccentColor, 0.2)), ("Pressed", Ui.Darken(Ui.AccentColor, 0.12)) };
         foreach (var (state, fill) in fills)
         {
-            if (brand)
-            {
-                dictionary["AccentButtonBackground" + state] = Ui.Solid(fill);
-                dictionary["AccentButtonForeground" + state] = Ui.OnAccent;
-            }
-            else
-            {
-                if (dictionary.ContainsKey("AccentButtonBackground" + state)) dictionary.Remove("AccentButtonBackground" + state);
-                if (dictionary.ContainsKey("AccentButtonForeground" + state)) dictionary.Remove("AccentButtonForeground" + state);
-            }
+            var background = "AccentButtonBackground" + state;
+            if (brand) dictionary[background] = Ui.Solid(fill);
+            else if (dictionary.ContainsKey(background)) dictionary.Remove(background);
+            dictionary["AccentButtonForeground" + state] = brand ? Ui.OnAccent : Ui.Themed(theme == "Dark", () => InkOnFill);
         }
     }
 }

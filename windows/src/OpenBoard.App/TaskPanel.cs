@@ -387,9 +387,10 @@ public sealed class TaskPanel
             if (isNew) detailsScroll.ChangeView(null, 0, null, true);
 
             status.Items.Clear();
-            foreach (var lane in Model.LanesFor(task.ProjectId))
+            var lanes = Model.LanesFor(task.ProjectId).ToList();
+            foreach (var lane in lanes)
             {
-                var item = new ComboBoxItem { Content = Ui.Row(8, Parts.StatusIcon(lane.Status), Ui.Text(lane.Name)), Tag = lane };
+                var item = new ComboBoxItem { Content = Ui.Row(8, Parts.LaneIcon(lanes, lane), Ui.Text(lane.Name)), Tag = lane };
                 status.Items.Add(item);
                 if (lane.Id == task.LaneId) status.SelectedItem = item;
             }

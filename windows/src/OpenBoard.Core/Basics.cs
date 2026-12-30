@@ -226,6 +226,10 @@ public static class LaneColors
         TaskStatus.Done => dark ? "#81BFAF" : "#1D6C63",
         _ => null,
     };
+
+    /// The icon of a work item or a menu row in this lane, to match its heading.
+    public static string? Icon(IReadOnlyList<Lane> lanes, Lane lane, bool dark) =>
+        Heading(lanes, lane) == Lavender ? dark ? Lavender : "#7A4FA3" : Icon(lane.Status, dark);
 }
 
 public readonly record struct Hsb(double Hue, double Saturation, double Brightness)

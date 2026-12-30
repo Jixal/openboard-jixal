@@ -57,6 +57,9 @@ public static class Parts
     public static FrameworkElement StatusIcon(TaskStatus status, double size = 14, Brush? ink = null) =>
         Ui.Icon(status.Glyph(), size, ink ?? (LaneColors.Icon(status, Ui.IsDark) is { } hex ? Ui.HexBrush(hex) : Ui.TextSecondary)).Tip(status.Title());
 
+    public static FrameworkElement LaneIcon(IReadOnlyList<Lane> lanes, Lane lane) =>
+        StatusIcon(lane.Status, ink: LaneColors.Icon(lanes, lane, Ui.IsDark) is { } hex ? Ui.HexBrush(hex) : null);
+
     /// Everything on a lane's heading, whose fill is the same in both themes.
     public static Brush LaneInk => Ui.HexBrush(LaneColors.Ink);
     public static Brush LaneBadge => Ui.HexBrush(LaneColors.Ink, 0.14);

@@ -269,6 +269,8 @@ public class BasicsTests
         };
         Assert.Equal(new[] { "#B3ABA1", "#78B0DC", "#FFBF66", "#BBA0DC", "#FFBF66", "#81BFAF" },
             lanes.Select(lane => LaneColors.Heading(lanes, lane)));
+        Assert.Equal("#7A4FA3", LaneColors.Icon(lanes, lanes[3], dark: false));
+        Assert.Equal(LaneColors.Amber, LaneColors.Icon(lanes, lanes[2], dark: true));
     }
 
     [Fact]

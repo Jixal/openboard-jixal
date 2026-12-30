@@ -21,7 +21,7 @@ public static class Brand
     private const string Cream = "#FFF1DA";
 
     /// The width that keeps the search box clear of the stripes.
-    public const double StripesWidth = 262;
+    public const double StripesWidth = 320;
     /// The same with the cream end alone.
     public const double CreamWidth = 92;
 
@@ -44,7 +44,7 @@ public static class Brand
     /// Coordinates count left from the window's right edge, so each point is moved right by the banner's width.
     public static Canvas Stripes(bool full)
     {
-        var width = full ? 570 : 233;
+        var width = full ? 460 : 233;
         var canvas = new Canvas
         {
             Width = width,
@@ -54,7 +54,7 @@ public static class Brand
             VerticalAlignment = VerticalAlignment.Top,
         };
         AutomationProperties.SetAccessibilityView(canvas, AccessibilityView.Raw);
-        if (full) canvas.Children.Add(Shape(width, Tone, (-570, 48), (-487, 0), (-311, 0), (-311, 48)));
+        if (full) canvas.Children.Add(Shape(width, Tone, (-460, 48), (-377, 0), (-311, 0), (-311, 48)));
         canvas.Children.Add(Shape(width, Cream, (-150, 0), (0, 0), (0, 48), (-233, 48)));
         if (!full) return canvas;
         canvas.Children.Add(Shape(width, Amber, (-404, 48), (-321, 0), (-255, 0), (-338, 48)));

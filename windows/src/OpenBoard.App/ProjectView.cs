@@ -995,11 +995,13 @@ public sealed class ProjectView
                 };
             }
         }
+        var statusIcon = Model.Lanes.FirstOrDefault(lane => lane.Id == task.LaneId) is { } taskLane
+            ? Parts.LaneIcon(Model.Lanes, taskLane) : Parts.StatusIcon(task.Status);
         var grid = Ui.Columns("auto,auto,auto,*,auto,auto",
             Parts.PriorityIcon(task.Priority, 14, task.Status == TaskStatus.Done).Width(18).Margin(0, 0, 8, 0),
             Parts.KindIcon(task.Kind, 14).Margin(0, 0, 10, 0),
             Ui.Code(Model.Identifier(task)).Width(64),
-            Ui.Columns("auto,*", Parts.StatusIcon(task.Status).Margin(0, 0, 8, 0), title),
+            Ui.Columns("auto,*", statusIcon.Margin(0, 0, 8, 0), title),
             chips,
             task.DueDate is { } due ? Parts.DueChip(due, task.Status == TaskStatus.Done).Margin(8, 0, 0, 0) : null);
         var row = new Border

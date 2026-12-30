@@ -524,7 +524,7 @@ public sealed class MainWindow : Window
     private void LayoutBanner()
     {
         var shown = !Ui.HighContrast;
-        var full = titleBar.ActualWidth >= 1180;
+        var full = titleBar.ActualWidth >= 1240;
         stripes.Visibility = shown && full ? Visibility.Visible : Visibility.Collapsed;
         creamEnd.Visibility = shown && !full ? Visibility.Visible : Visibility.Collapsed;
         stripesColumn.Width = new GridLength(!shown ? 0 : full ? Brand.StripesWidth : Brand.CreamWidth);
