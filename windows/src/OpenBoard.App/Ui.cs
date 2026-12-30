@@ -692,23 +692,30 @@ public static class Accent
             var dictionary = (ResourceDictionary)overrides.ThemeDictionaries[theme];
             var dark = theme == "Dark";
             ApplyButtons(dictionary, dark, Ui.IsBrandAccent);
-            foreach (var key in FocusRings) dictionary[key + "PrimaryBrush"] = Ui.Themed(dark, () => Ui.Selection);
-            foreach (var key in FocusRings) dictionary[key + "SecondaryBrush"] = Ui.Themed(dark, () => Ui.Layer);
+            foreach (var key in FocusRings) dictionary[key + "PrimaryBrush"] = Own(Ui.Themed(dark, () => Ui.Selection));
+            foreach (var key in FocusRings) dictionary[key + "SecondaryBrush"] = Own(Ui.Themed(dark, () => Ui.Layer));
         }
     }
 
+    /// A key that is set again when the accent changes needs a brush of its own: replacing one whose brush is also
+    /// under another key throws a COMException, which stops the app at startup. Ui's brushes are shared, so copy them.
+    private static SolidColorBrush Own(Brush brush) => new(((SolidColorBrush)brush).Color);
+
     private static readonly string[] FocusRings = { "SystemControlFocusVisual", "ListViewItemFocusVisual", "CalendarViewFocusVisual" };
 
-    /// The default button of a dialog is amber like the app's own, in both themes.
+    /// The default button of a dialog is amber like the app's own, in both themes. With another accent it has the
+    /// stock fill, set here too so that no amber stays behind after a change of accent.
     private static void ApplyButtons(ResourceDictionary dictionary, bool dark, bool brand)
     {
-        var fills = new[] { ("", Ui.AccentColor), ("PointerOver", Ui.Lighten(Ui.AccentColor, 0.2)), ("Pressed", Ui.Darken(Ui.AccentColor, 0.12)) };
-        foreach (var (state, fill) in fills)
+        var accent = Ui.AccentColor;
+        var stock = dark ? Ui.Lighten(accent, 0.4) : Ui.Darken(accent, 0.2);
+        var fills = new[] { ("", accent, 1.0), ("PointerOver", Ui.Lighten(accent, 0.2), 0.9), ("Pressed", Ui.Darken(accent, 0.12), 0.8) };
+        foreach (var (state, fill, opacity) in fills)
         {
-            var background = "AccentButtonBackground" + state;
-            if (brand) dictionary[background] = Ui.Solid(fill);
-            else if (dictionary.ContainsKey(background)) dictionary.Remove(background);
-            dictionary["AccentButtonForeground" + state] = brand ? Ui.OnAccent : Ui.Themed(dark, () => InkOnFill);
+            dictionary["AccentButtonBackground" + state] = brand
+                ? new SolidColorBrush(fill)
+                : new SolidColorBrush(stock) { Opacity = opacity };
+            dictionary["AccentButtonForeground" + state] = Own(brand ? Ui.OnAccent : Ui.Themed(dark, () => InkOnFill));
         }
     }
 }
