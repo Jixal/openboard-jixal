@@ -88,6 +88,8 @@ public sealed class SettingsWindow : Window
         AppIcon.Apply(this, Settings);
         PlaceDefault();
 
+        var resources = root.Resources;
+        Accent.Attach(resources);
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         titleBarIcon.Source = AppIcon.Source(Settings);
@@ -196,6 +198,7 @@ public sealed class SettingsWindow : Window
         Closed += (_, _) =>
         {
             closed = true;
+            Accent.Detach(resources);
             highlightTimer.Stop();
             Settings.Changed -= OnSettingChanged;
             if (!shell.IsClosing) shell.Activate();

@@ -391,6 +391,10 @@ public static class Ui
             button.Resources["AccentButtonBackgroundPointerOver"] = Solid(IsDark ? Lighten(AccentColor, 0.12) : Darken(AccentColor, 0.10));
             button.Resources["AccentButtonBackgroundPressed"] = Solid(IsDark ? Darken(AccentColor, 0.12) : Darken(AccentColor, 0.18));
         }
+        else
+        {
+            OpenBoard.App.Accent.InkButton(button.Resources);
+        }
         AutomationProperties.SetName(button, text);
         button.Click += (_, _) => click();
         return button;
@@ -571,22 +575,25 @@ public static class Accent
         resources["SystemAccentColorDark1"] = brand ? deep : Ui.Darken(color, 0.2);
         resources["SystemAccentColorDark2"] = brand ? Ui.Darken(deep, 0.15) : Ui.Darken(color, 0.4);
         resources["SystemAccentColorDark3"] = brand ? Ui.Darken(deep, 0.3) : Ui.Darken(color, 0.6);
-        foreach (var theme in new[] { "Light", "Dark" }) ApplyButtons(theme, brand);
+        foreach (var (_, overrides) in Attached) ApplyAccent(overrides);
     }
 
-    /// Overrides for the stock controls. App resources look in merged dictionaries before their own theme
-    /// dictionaries, so these only win as the last merged dictionary, after XamlControlsResources.
-    private static readonly ResourceDictionary Overrides = new();
+    /// Overrides for the stock controls, which otherwise write in pure white in dark mode and open pure white
+    /// fields and menus in light mode. App resources look in merged dictionaries before their own theme
+    /// dictionaries, so the app's copy only wins as the last merged dictionary, after XamlControlsResources.
+    /// Each window and dialog holds a copy too: a control asks its parents before the app, and with the app's
+    /// copy alone some buttons stayed white.
+    private static readonly List<(ResourceDictionary Owner, ResourceDictionary Overrides)> Attached = new();
 
-    /// The stock controls write in pure white in dark mode, and open pure white fields and menus in light mode.
-    public static void ApplySurfaces(ResourceDictionary resources)
+    public static void Attach(ResourceDictionary owner)
     {
-        if (!resources.MergedDictionaries.Contains(Overrides)) resources.MergedDictionaries.Add(Overrides);
+        if (Attached.Any(entry => ReferenceEquals(entry.Owner, owner))) return;
+        var overrides = new ResourceDictionary();
         foreach (var theme in new[] { "Light", "Dark" })
         {
-            Ui.Themed(theme == "Dark", () =>
+            overrides.ThemeDictionaries[theme] = Ui.Themed(theme == "Dark", () =>
             {
-                var dictionary = Theme(theme);
+                var dictionary = new ResourceDictionary();
                 foreach (var key in Inks) dictionary[key] = Ui.TextPrimary;
                 foreach (var key in InksOnAccent) dictionary[key] = InkOnFill;
                 foreach (var key in Surfaces) dictionary[key] = Ui.SolidLayer;
@@ -595,7 +602,13 @@ public static class Accent
                 return dictionary;
             });
         }
+        ApplyAccent(overrides);
+        owner.MergedDictionaries.Add(overrides);
+        Attached.Add((owner, overrides));
     }
+
+    /// Call when a window or dialog closes, so its copy isn't kept.
+    public static void Detach(ResourceDictionary owner) => Attached.RemoveAll(entry => ReferenceEquals(entry.Owner, owner));
 
     /// On the accent fill of a stock control: a light mark on the dark fill of light mode, and the other way round.
     private static Brush InkOnFill => Ui.IsDark ? Ui.HexBrush(Brand.Charcoal) : Ui.Solid(Ui.OffWhite);
@@ -649,24 +662,44 @@ public static class Accent
         "TextControlBackgroundFocused", "ToolTipBackgroundBrush",
     };
 
-    private static ResourceDictionary Theme(string theme)
+    /// The same label colours on one button, for menus and flyouts, which sit outside the windows' own copies.
+    public static void InkButton(ResourceDictionary resources)
     {
-        if (!Overrides.ThemeDictionaries.TryGetValue(theme, out var found))
-            Overrides.ThemeDictionaries[theme] = found = new ResourceDictionary();
-        return (ResourceDictionary)found;
+        foreach (var theme in new[] { "Light", "Dark" })
+        {
+            var ink = Ui.Themed(theme == "Dark", () => Ui.TextPrimary);
+            resources.ThemeDictionaries[theme] = new ResourceDictionary
+            {
+                ["ButtonForeground"] = ink,
+                ["ButtonForegroundPointerOver"] = ink,
+            };
+        }
     }
 
-    /// The default button of a dialog is amber like the app's own, in both themes.
-    private static void ApplyButtons(string theme, bool brand)
+    private static void ApplyAccent(ResourceDictionary overrides)
     {
-        var dictionary = Theme(theme);
+        foreach (var theme in new[] { "Light", "Dark" })
+        {
+            var dictionary = (ResourceDictionary)overrides.ThemeDictionaries[theme];
+            var dark = theme == "Dark";
+            ApplyButtons(dictionary, dark, Ui.IsBrandAccent);
+            foreach (var key in FocusRings) dictionary[key + "PrimaryBrush"] = Ui.Themed(dark, () => Ui.Selection);
+            foreach (var key in FocusRings) dictionary[key + "SecondaryBrush"] = Ui.Themed(dark, () => Ui.Layer);
+        }
+    }
+
+    private static readonly string[] FocusRings = { "SystemControlFocusVisual", "ListViewItemFocusVisual", "CalendarViewFocusVisual" };
+
+    /// The default button of a dialog is amber like the app's own, in both themes.
+    private static void ApplyButtons(ResourceDictionary dictionary, bool dark, bool brand)
+    {
         var fills = new[] { ("", Ui.AccentColor), ("PointerOver", Ui.Lighten(Ui.AccentColor, 0.2)), ("Pressed", Ui.Darken(Ui.AccentColor, 0.12)) };
         foreach (var (state, fill) in fills)
         {
             var background = "AccentButtonBackground" + state;
             if (brand) dictionary[background] = Ui.Solid(fill);
             else if (dictionary.ContainsKey(background)) dictionary.Remove(background);
-            dictionary["AccentButtonForeground" + state] = brand ? Ui.OnAccent : Ui.Themed(theme == "Dark", () => InkOnFill);
+            dictionary["AccentButtonForeground" + state] = brand ? Ui.OnAccent : Ui.Themed(dark, () => InkOnFill);
         }
     }
 }

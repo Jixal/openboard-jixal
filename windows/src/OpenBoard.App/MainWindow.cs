@@ -156,6 +156,7 @@ public sealed class MainWindow : Window
         model.Pager = Sidebar.Pager;
         palette = new SearchPalette(this);
 
+        Accent.Attach(Root.Resources);
         BuildLayout();
         ApplyAppearance();
         Content = Root;

@@ -32,7 +32,7 @@ public sealed class App : Application, IXamlMetadataProvider
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         Resources["ContentControlThemeFontFamily"] = Ui.Body;
-        Accent.ApplySurfaces(Resources);
+        Accent.Attach(Resources);
         var launch = Program.Launch;
         var settings = launch.LoadSettings();
         Accent.Apply(Resources, settings);
