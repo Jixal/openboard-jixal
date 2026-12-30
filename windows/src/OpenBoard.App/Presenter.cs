@@ -153,6 +153,9 @@ public sealed class Presenter
 
     public void Prepare(ContentDialog dialog)
     {
+        var resources = dialog.Resources;
+        Accent.Attach(resources);
+        dialog.Closed += (_, _) => Accent.Detach(resources);
         dialog.XamlRoot = shell.Root.XamlRoot;
         dialog.RequestedTheme = shell.Root.ActualTheme;
         dialog.Style ??= (Style)Application.Current.Resources["DefaultContentDialogStyle"];

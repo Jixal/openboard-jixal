@@ -30,7 +30,7 @@ public static class Dialogs
         var style = new Style(typeof(Button)) { BasedOn = (Style)Application.Current.Resources["AccentButtonStyle"] };
         var red = Ui.IsDark ? Ui.Argb(0xFF, 0xE8, 0x5A, 0x4F) : Ui.Argb(0xFF, 0xC4, 0x2B, 0x1C);
         style.Setters.Add(new Setter(Control.BackgroundProperty, Ui.Solid(red)));
-        style.Setters.Add(new Setter(Control.ForegroundProperty, Ui.Solid(Microsoft.UI.Colors.White)));
+        style.Setters.Add(new Setter(Control.ForegroundProperty, Ui.Solid(Ui.OffWhite)));
         style.Setters.Add(new Setter(Control.BorderBrushProperty, Ui.Solid(red)));
         return style;
     }

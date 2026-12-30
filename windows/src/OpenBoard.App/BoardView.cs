@@ -16,7 +16,7 @@ namespace OpenBoard.App;
 
 public sealed class BoardView
 {
-    public const double LaneSpacing = 12;
+    public const double LaneSpacing = 10;
     public const double MinLaneWidth = 240;
     public const double MaxLaneWidth = 380;
     public const double CollapsedLaneWidth = 44;
@@ -320,7 +320,7 @@ public sealed class BoardView
                         if (from == DoneDisplay.Collapsed)
                         {
                             var cutoff = Settings.Choice(SettingKey.DoneWindow, DoneWindow.Month).CutoffMillis();
-                            fadeOut = BuildCollapsedRailBody(lane, Model.VisibleTasks(lane, cutoff).Count);
+                            fadeOut = BuildCollapsedRailBody(lane, LaneColors.Heading(Model.Lanes, lane), Model.VisibleTasks(lane, cutoff).Count);
                             fadeOut.Width = CollapsedLaneWidth;
                             fadeOut.HorizontalAlignment = HorizontalAlignment.Left;
                             fadeOut.IsHitTestVisible = false;
@@ -410,7 +410,7 @@ public sealed class BoardView
         var cutoff = Settings.Choice(SettingKey.DoneWindow, DoneWindow.Month).CutoffMillis();
         var tasks = Model.VisibleTasks(lane, cutoff);
         var density = Settings.Choice(SettingKey.Density, CardDensity.Comfortable);
-        var items = new StackPanel { Spacing = density.Spacing(), Padding = new Thickness(8, 0, 8, 8) };
+        var items = new StackPanel { Spacing = density.Spacing(), Padding = new Thickness(8) };
         foreach (var task in tasks.Take(6)) items.Children.Add(Card(task, isGhost: false, null, preview: true));
         var preview = Ui.Rows("auto,*", LaneHeader(lane, tasks.Count, preview: true), items);
         preview.Width = width;
@@ -422,7 +422,7 @@ public sealed class BoardView
     {
         var sb = new System.Text.StringBuilder(256);
         sb.Append(lane.Id).Append('|').Append(lane.Name).Append('|').Append(lane.Status)
-            .Append('|').Append(density).Append('|').Append(Settings.Choice(SettingKey.CardStyle, CardStyle.Glass))
+            .Append('|').Append(density).Append('|').Append(Settings.Choice(SettingKey.CardStyle, CardStyle.Solid))
             .Append('|').Append(Settings.Bool(SettingKey.ShowTaskId)).Append(Settings.Bool(SettingKey.ShowPriority))
             .Append(Settings.Bool(SettingKey.ShowDueDate)).Append(Settings.Bool(SettingKey.ShowLabels))
             .Append(Settings.Bool(SettingKey.ShowModule)).Append(Ui.IsDark).Append('|').Append(Ui.AccentColor)
@@ -479,7 +479,7 @@ public sealed class BoardView
         var shown = Math.Min(tasks.Count, limit);
         laneRealizedCounts[lane.Id] = shown;
 
-        var items = new StackPanel { Spacing = spacing, Padding = new Thickness(8, 0, 8, 8) };
+        var items = new StackPanel { Spacing = spacing, Padding = new Thickness(8) };
         if (adding && onTop) items.Children.Add(NewTaskField(lane));
         for (var i = 0; i < shown; i++) items.Children.Add(Card(tasks[i]));
         Button? loadMore = null;
@@ -578,7 +578,7 @@ public sealed class BoardView
         {
             Width = width,
             CornerRadius = new CornerRadius(8),
-            Background = Ui.SubtleSecondary,
+            Background = Ui.Lane,
             BorderBrush = Ui.CardStroke,
             BorderThickness = new Thickness(1),
             Child = Ui.Rows("auto,*", LaneHeader(lane, tasks.Count), laneScroll),
@@ -595,13 +595,13 @@ public sealed class BoardView
     {
         var cutoff = Settings.Choice(SettingKey.DoneWindow, DoneWindow.Month).CutoffMillis();
         var count = Model.VisibleTasks(lane, cutoff).Count;
-        var body = BuildCollapsedRailBody(lane, count);
+        var body = BuildCollapsedRailBody(lane, LaneColors.Heading(Model.Lanes, lane), count);
 
         var column = new Border
         {
             Width = CollapsedLaneWidth,
             CornerRadius = new CornerRadius(8),
-            Background = Ui.SubtleSecondary,
+            Background = Ui.Lane,
             BorderBrush = Ui.CardStroke,
             BorderThickness = new Thickness(1),
             Child = body,
@@ -627,9 +627,9 @@ public sealed class BoardView
         return column;
     }
 
-    private static StackPanel BuildCollapsedRailBody(Lane lane, int count)
+    private static StackPanel BuildCollapsedRailBody(Lane lane, string heading, int count)
     {
-        var chevron = Ui.Icon("\uE76C", 11, Ui.TextTertiary);
+        var chevron = Ui.Icon("\uE76C", 11, Parts.LaneInk);
         chevron.Width = 14;
         chevron.Height = 14;
         chevron.RenderTransformOrigin = new Point(0.5, 0.5);
@@ -640,15 +640,16 @@ public sealed class BoardView
             MinWidth = 22,
             Height = 18,
             CornerRadius = new CornerRadius(9),
-            Background = Ui.SubtleTertiary,
+            Background = Parts.LaneBadge,
             Padding = new Thickness(5, 0, 5, 0),
             HorizontalAlignment = HorizontalAlignment.Center,
-            Child = Ui.Text(count.ToString(CultureInfo.InvariantCulture), 11, FontWeights.SemiBold, Ui.TextSecondary).Center(),
+            Child = Ui.Code(count.ToString(CultureInfo.InvariantCulture), 11, Parts.LaneInk).Center(),
         };
 
         var label = new TextBlock
         {
             Text = lane.Name,
+            FontFamily = Ui.Body,
             FontSize = 14,
             FontWeight = FontWeights.SemiBold,
             Foreground = Ui.TextSecondary,
@@ -669,17 +670,9 @@ public sealed class BoardView
         };
         labelHost.Children.Add(label);
 
-        var body = new StackPanel
-        {
-            Spacing = 8,
-            Padding = new Thickness(0, 12, 0, 12),
-            HorizontalAlignment = HorizontalAlignment.Center,
-        };
-        body.Children.Add(chevron.Center());
-        body.Children.Add(Parts.StatusIcon(lane.Status).Center());
-        body.Children.Add(badge);
-        body.Children.Add(labelHost);
-        return body;
+        var top = Ui.Column(8, chevron.Center(), Parts.StatusIcon(lane.Status, ink: Parts.LaneInk).Center(), badge);
+        var head = Parts.LaneHeading(new Grid { Children = { top }, Padding = new Thickness(0, 12, 0, 10) }, heading, new CornerRadius(7, 7, 0, 0));
+        return Ui.Column(10, head, labelHost);
     }
 
     private FrameworkElement BuildSwimlanesBoard(IReadOnlyList<Lane> columns, double width, SwimlaneGroup mode)
@@ -702,13 +695,13 @@ public sealed class BoardView
                 {
                     Width = CollapsedLaneWidth,
                     CornerRadius = new CornerRadius(8),
-                    Background = Ui.SubtleSecondary,
+                    Background = Ui.HexBrush(LaneColors.Heading(columns, lane)),
                     BorderBrush = Ui.CardStroke,
                     BorderThickness = new Thickness(1),
                     Padding = new Thickness(4, 8, 4, 8),
                     Child = Ui.Column(4,
-                        Parts.StatusIcon(lane.Status).Center(),
-                        Ui.Text(count.ToString(CultureInfo.InvariantCulture), 11, FontWeights.SemiBold, Ui.TextSecondary).Center()),
+                        Parts.StatusIcon(lane.Status, ink: Parts.LaneInk).Center(),
+                        Ui.Code(count.ToString(CultureInfo.InvariantCulture), 11, Parts.LaneInk).Center()),
                 }.Tip($"Expand {lane.Name} ({count})")
                  .Id($"lane-collapsed-{lane.Name}", $"{lane.Name} (collapsed, {count})");
                 collapsedHeader.ContextFlyout = LaneMenu(lane);
@@ -735,7 +728,7 @@ public sealed class BoardView
                 {
                     Width = width,
                     CornerRadius = new CornerRadius(8),
-                    Background = Ui.SubtleSecondary,
+                    Background = Ui.Lane,
                     BorderBrush = Ui.CardStroke,
                     BorderThickness = new Thickness(1),
                     Child = Model.AddingTaskInLaneId == lane.Id
@@ -774,7 +767,7 @@ public sealed class BoardView
                             Width = CollapsedLaneWidth,
                             MinHeight = 64,
                             CornerRadius = new CornerRadius(8),
-                            Background = Ui.SubtleSecondary,
+                            Background = Ui.Lane,
                             BorderBrush = Ui.CardStroke,
                             BorderThickness = new Thickness(1),
                             Child = Ui.Text(cellTasks.Count > 0 ? cellTasks.Count.ToString(CultureInfo.InvariantCulture) : "·",
@@ -810,7 +803,7 @@ public sealed class BoardView
                             Width = width,
                             MinHeight = 64,
                             CornerRadius = new CornerRadius(8),
-                            Background = Ui.SubtleSecondary,
+                            Background = Ui.Lane,
                             BorderBrush = Ui.CardStroke,
                             BorderThickness = new Thickness(1),
                             Child = items,
@@ -907,19 +900,21 @@ public sealed class BoardView
 
     private FrameworkElement LaneHeader(Lane lane, int count, bool preview = false)
     {
+        var fill = LaneColors.Heading(Model.Lanes, lane);
+        var corners = new CornerRadius(7, 7, 0, 0);
         var badge = new Border
         {
             MinWidth = 20,
             Height = 18,
             CornerRadius = new CornerRadius(9),
-            Background = Ui.SubtleSecondary,
+            Background = Parts.LaneBadge,
             Padding = new Thickness(6, 0, 6, 0),
-            Child = Ui.Text(count.ToString(CultureInfo.InvariantCulture), 11, FontWeights.SemiBold, Ui.TextSecondary).Center(),
+            Child = Ui.Code(count.ToString(CultureInfo.InvariantCulture), 11, Parts.LaneInk).Center(),
         };
         var add = Ui.IconButton("", $"Add a task to {lane.Name}", () => ActivateLaneAdd(lane), 12)
-            .Tip(NewTaskTooltip);
+            .Tip(NewTaskTooltip).OnLaneHeading();
         add.AllowFocusOnInteraction = false;
-        var more = Ui.IconButton("", "Lane options", () => { }, 12);
+        var more = Ui.IconButton("", "Lane options", () => { }, 12).OnLaneHeading();
         if (!preview)
         {
             add.Id($"lane-add-{lane.Name}");
@@ -929,12 +924,12 @@ public sealed class BoardView
         if (lane.Status == TaskStatus.Done)
         {
             var collapse = Ui.IconButton("\uE76C", $"Collapse {lane.Name} (Ctrl+Shift+D)",
-                () => Settings.Set(SettingKey.DoneDisplay, DoneDisplay.Collapsed), 11);
+                () => Settings.Set(SettingKey.DoneDisplay, DoneDisplay.Collapsed), 11).OnLaneHeading();
             var titleButton = new Button
             {
                 Content = Ui.Row(8,
-                    Parts.StatusIcon(lane.Status),
-                    Ui.Text(lane.Name, 14, FontWeights.SemiBold),
+                    Parts.StatusIcon(lane.Status, ink: Parts.LaneInk),
+                    Ui.Text(lane.Name, 14, FontWeights.SemiBold, Parts.LaneInk),
                     badge),
                 Background = Ui.Transparent,
                 BorderThickness = new Thickness(0),
@@ -942,22 +937,22 @@ public sealed class BoardView
                 CornerRadius = new CornerRadius(4),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 HorizontalContentAlignment = HorizontalAlignment.Left,
-            }.Tip($"Collapse {lane.Name} (Ctrl+Shift+D)");
+            }.OnLaneHeading().Tip($"Collapse {lane.Name} (Ctrl+Shift+D)");
             if (!preview)
             {
                 collapse.Id($"lane-collapse-{lane.Name}");
                 titleButton.Click += (_, _) => Settings.Set(SettingKey.DoneDisplay, DoneDisplay.Collapsed);
             }
             var doneHeader = Ui.Columns("auto,*,auto,auto,auto", titleButton, null, collapse, add, more);
-            doneHeader.Margin = new Thickness(8, 6, 6, 6);
-            return doneHeader;
+            doneHeader.Padding = new Thickness(8, 0, 4, 0);
+            return Parts.LaneHeading(doneHeader, fill, corners);
         }
         var header = Ui.Columns("auto,auto,auto,*,auto,auto",
-            Parts.StatusIcon(lane.Status).Margin(0, 0, 8, 0),
-            Ui.Text(lane.Name, 14, FontWeights.SemiBold).Margin(0, 0, 8, 0),
+            Parts.StatusIcon(lane.Status, ink: Parts.LaneInk).Margin(0, 0, 8, 0),
+            Ui.Text(lane.Name, 14, FontWeights.SemiBold, Parts.LaneInk).Margin(0, 0, 8, 0),
             badge, null, add, more);
-        header.Margin = new Thickness(12, 8, 6, 6);
-        return header;
+        header.Padding = new Thickness(12, 0, 4, 0);
+        return Parts.LaneHeading(header, fill, corners);
     }
 
     public void UpdateSelection(string? taskId)
@@ -976,7 +971,7 @@ public sealed class BoardView
         {
             foreach (var nextCard in nextCards)
             {
-                nextCard.BorderBrush = Ui.Accent;
+                nextCard.BorderBrush = Ui.Selection;
                 nextCard.BorderThickness = new Thickness(2);
             }
         }
@@ -1161,7 +1156,7 @@ public sealed class BoardView
         if (showsId || showsPriority)
         {
             var left = showsId
-                ? (UIElement)Ui.Row(5, Parts.KindIcon(task.Kind, 12), Ui.Text(Model.Identifier(task), 11, FontWeights.Medium, Ui.TextTertiary))
+                ? (UIElement)Ui.Row(5, Parts.KindIcon(task.Kind, 12), Ui.Code(Model.Identifier(task), 11, Ui.TextTertiary))
                 : new Grid();
             var right = showsPriority ? Parts.PriorityIcon(task.Priority, 12, isDone) : null;
             column.Children.Add(Ui.Columns("*,auto", left, right));
@@ -1175,6 +1170,7 @@ public sealed class BoardView
             var title = new TextBlock
             {
                 Text = task.Title,
+                FontFamily = Ui.Body,
                 FontSize = 13.5,
                 FontWeight = FontWeights.Medium,
                 Foreground = isDone ? Ui.TextSecondary : Ui.TextPrimary,
@@ -1214,14 +1210,14 @@ public sealed class BoardView
             column.Children.Add(chips);
         }
 
-        var style = Settings.Choice(SettingKey.CardStyle, CardStyle.Glass);
+        var style = Settings.Choice(SettingKey.CardStyle, CardStyle.Solid);
         var card = new WorkItemCard
         {
             Children = { column },
             Padding = new Thickness(density.Padding()),
             CornerRadius = new CornerRadius(6),
-            Background = style == CardStyle.Solid ? Ui.SolidLayer : Ui.CardBackground,
-            BorderBrush = selected ? Ui.Accent : Ui.CardStroke,
+            Background = style == CardStyle.Solid ? Ui.SolidLayer : Ui.ClearCard,
+            BorderBrush = selected ? Ui.Selection : Ui.CardStroke,
             BorderThickness = new Thickness(selected ? 2 : 1),
             Tag = task.Id,
         };
@@ -1229,7 +1225,8 @@ public sealed class BoardView
         {
             var baseColor = ((SolidColorBrush)Ui.SolidLayer).Color;
             var theme = shell.Backdrop.CurrentTheme();
-            card.Background = Ui.HexBrush(Hsb.Mix(Ui.ToHex(baseColor), theme.Base, theme.Intensity * 0.25));
+            var tinted = Settings.Choice(SettingKey.ThemeTint, ThemeTint.Off) != ThemeTint.Off;
+            card.Background = tinted ? Ui.HexBrush(Hsb.Mix(Ui.ToHex(baseColor), theme.Base, theme.Intensity * 0.25)) : Ui.SolidLayer;
             card.BorderBrush = Ui.SurfaceStroke;
             card.Shadow = new ThemeShadow();
             card.Translation = new System.Numerics.Vector3(0, 0, 24);
@@ -1329,6 +1326,7 @@ public sealed class BoardView
         public FrameworkElement? Ghost;
         public Border? Placeholder;
         public Border? HighlightedTarget;
+        public Brush? TargetBackground;
         public string? TargetLane;
         public SwimlaneRow? SourceSwimlane;
         public SwimlaneRow? TargetSwimlane;
@@ -1416,7 +1414,7 @@ public sealed class BoardView
         {
             Height = Math.Max(drag.Card.ActualHeight, 44),
             CornerRadius = new CornerRadius(6),
-            BorderBrush = Ui.Accent,
+            BorderBrush = Ui.Selection,
             BorderThickness = new Thickness(1.5),
             Background = Ui.Solid(Ui.AccentColor with { A = 0x16 }),
             Tag = "placeholder",
@@ -1601,14 +1599,15 @@ public sealed class BoardView
         {
             previous.BorderBrush = Ui.CardStroke;
             previous.BorderThickness = new Thickness(1);
-            previous.Background = Ui.SubtleSecondary;
+            previous.Background = current.TargetBackground;
         }
         current.HighlightedTarget = target;
         if (target is not null)
         {
-            target.BorderBrush = Ui.Accent;
+            current.TargetBackground = target.Background;
+            target.BorderBrush = Ui.Selection;
             target.BorderThickness = new Thickness(1.5);
-            target.Background = Ui.Solid(Ui.AccentColor with { A = 0x1A });
+            target.Background = Ui.HexBrush(Hsb.Mix(Ui.ToHex(((SolidColorBrush)Ui.Lane).Color), Ui.ToHex(Ui.AccentColor), Ui.IsDark ? 0.12 : 0.25));
         }
     }
 

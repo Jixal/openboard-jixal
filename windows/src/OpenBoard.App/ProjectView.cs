@@ -195,7 +195,7 @@ public sealed class ProjectView
             activeRenameProject = null;
             if (activeTitleHost is { } host && activeTitleText is { } label)
             {
-                if (outcome.ShouldRename && outcome.NewName is { } updatedName) label.Text = updatedName;
+                if (outcome.ShouldRename && outcome.NewName is { } updatedName) Ui.SetTitle(label, updatedName);
                 host.Content = label;
             }
         }
@@ -224,7 +224,8 @@ public sealed class ProjectView
         var box = new TextBox
         {
             Text = project.Name,
-            FontSize = 18,
+            FontFamily = Ui.Display,
+            FontSize = 24,
             FontWeight = FontWeights.SemiBold,
             MinWidth = 0,
             HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -289,7 +290,7 @@ public sealed class ProjectView
             VerticalAlignment = VerticalAlignment.Center,
             MinWidth = 0,
         };
-        var title = Ui.Text(project.Name, 20, FontWeights.SemiBold).Id("project-title").Margin(0, 0, 8, 0);
+        var title = Ui.Title(project.Name, compact ? 26 : 32).Id("project-title").Margin(0, 0, 8, 0);
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         title.MaxLines = 1;
         activeTitleHost = titleHost;
@@ -558,7 +559,7 @@ public sealed class ProjectView
 
     private static Button FilterButton(string title, string glyph, string id, bool active, bool enabled)
     {
-        var icon = Ui.Icon(glyph, 13, active ? Ui.Accent : (enabled ? Ui.TextPrimary : Ui.TextTertiary));
+        var icon = Ui.Icon(glyph, 13, active ? Ui.AccentMark : (enabled ? Ui.TextPrimary : Ui.TextTertiary));
         return new Button
         {
             Content = icon,
@@ -824,7 +825,7 @@ public sealed class ProjectView
         var progress = Parts.Progress(tasks);
         var body = Ui.Column(12, Ui.Subtitle("Progress"),
             Ui.Text($"{progress.Done} of {progress.Total} complete", 17, FontWeights.SemiBold, wrap: true),
-            Parts.ProgressBar(progress.Fraction, Ui.Accent, 6),
+            Parts.ProgressBar(progress.Fraction, Ui.AccentMark, 6),
             Ui.Button("Open board", () => Model.ProjectTab = ProjectTab.WorkItems).Id("overview-open-board"));
         return Ui.Card(body, 20, 12).Id("overview-stats", "Project progress");
     }
@@ -994,11 +995,13 @@ public sealed class ProjectView
                 };
             }
         }
+        var statusIcon = Model.Lanes.FirstOrDefault(lane => lane.Id == task.LaneId) is { } taskLane
+            ? Parts.LaneIcon(Model.Lanes, taskLane) : Parts.StatusIcon(task.Status);
         var grid = Ui.Columns("auto,auto,auto,*,auto,auto",
             Parts.PriorityIcon(task.Priority, 14, task.Status == TaskStatus.Done).Width(18).Margin(0, 0, 8, 0),
             Parts.KindIcon(task.Kind, 14).Margin(0, 0, 10, 0),
-            Ui.Text(Model.Identifier(task), 12, FontWeights.Medium, Ui.TextSecondary).Width(64),
-            Ui.Columns("auto,*", Parts.StatusIcon(task.Status).Margin(0, 0, 8, 0), title),
+            Ui.Code(Model.Identifier(task)).Width(64),
+            Ui.Columns("auto,*", statusIcon.Margin(0, 0, 8, 0), title),
             chips,
             task.DueDate is { } due ? Parts.DueChip(due, task.Status == TaskStatus.Done).Margin(8, 0, 0, 0) : null);
         var row = new Border
@@ -1075,17 +1078,17 @@ public sealed class ProjectView
                     continue;
                 }
                 var collapsed = doneDisplay == DoneDisplay.Collapsed;
-                var addDone = Ui.IconButton("", $"Add a work item to {lane.Name}", () => Model.BeginNewTask(lane), 12).Id($"list-add-{lane.Name}");
+                var addDone = Ui.IconButton("", $"Add a work item to {lane.Name}", () => Model.BeginNewTask(lane), 12).OnLaneHeading().Id($"list-add-{lane.Name}");
                 var badge = new Border
                 {
                     MinWidth = 22,
                     Height = 18,
                     CornerRadius = new CornerRadius(9),
-                    Background = Ui.SubtleTertiary,
+                    Background = Parts.LaneBadge,
                     Padding = new Thickness(6, 0, 6, 0),
-                    Child = Ui.Text(tasks.Count.ToString(CultureInfo.InvariantCulture), 11, FontWeights.SemiBold, Ui.TextSecondary).Center(),
+                    Child = Ui.Code(tasks.Count.ToString(CultureInfo.InvariantCulture), 11, Parts.LaneInk).Center(),
                 };
-                var chevron = Ui.Icon("\uE76C", 10, Ui.TextSecondary);
+                var chevron = Ui.Icon("\uE76C", 10, Parts.LaneInk);
                 chevron.Width = 12;
                 chevron.Height = 12;
                 chevron.RenderTransformOrigin = new Point(0.5, 0.5);
@@ -1098,21 +1101,21 @@ public sealed class ProjectView
                     chevronRotate.Angle = fromA;
                     chevronRotations.Add((chevronRotate, fromA, toA));
                 }
-                var titleText = Ui.Text(lane.Name, 14, FontWeights.SemiBold, collapsed ? Ui.TextSecondary : Ui.TextPrimary);
+                var titleText = Ui.Text(lane.Name, 14, FontWeights.SemiBold, Parts.LaneInk);
                 var toggle = new Button
                 {
-                    Content = Ui.Row(8, chevron, Parts.StatusIcon(lane.Status), titleText, badge),
+                    Content = Ui.Row(8, chevron, Parts.StatusIcon(lane.Status, ink: Parts.LaneInk), titleText, badge),
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Left,
                     Background = Ui.Transparent,
                     BorderThickness = new Thickness(0),
                     CornerRadius = new CornerRadius(6),
                     Padding = new Thickness(12, 8, 10, 8),
-                }.Tip(collapsed ? $"Expand {lane.Name} ({tasks.Count})" : $"Collapse {lane.Name} (Ctrl+Shift+D)")
+                }.OnLaneHeading().Tip(collapsed ? $"Expand {lane.Name} ({tasks.Count})" : $"Collapse {lane.Name} (Ctrl+Shift+D)")
                  .Id(collapsed ? $"list-lane-collapsed-{lane.Name}" : $"list-collapse-{lane.Name}",
                      collapsed ? $"{lane.Name} (collapsed, {tasks.Count})" : $"Collapse {lane.Name} ({tasks.Count})");
                 toggle.Click += (_, _) => Settings.Set(SettingKey.DoneDisplay, collapsed ? DoneDisplay.Expanded : DoneDisplay.Collapsed);
-                column.Children.Add(Ui.Columns("*,auto", toggle, addDone).Margin(0, 14, 4, 4).Id($"list-lane-{lane.Name}"));
+                column.Children.Add(Parts.LaneHeading(Ui.Columns("*,auto", toggle, addDone), LaneColors.Heading(Model.Lanes, lane), new CornerRadius(6)).Margin(0, 14, 4, 4).Id($"list-lane-{lane.Name}"));
 
                 if (collapsed)
                 {
@@ -1180,13 +1183,15 @@ public sealed class ProjectView
                 }
                 continue;
             }
-            var add = Ui.IconButton("", $"Add a work item to {lane.Name}", () => Model.BeginNewTask(lane), 12).Id($"list-add-{lane.Name}");
-            column.Children.Add(Ui.Columns("auto,auto,auto,*,auto",
-                Parts.StatusIcon(lane.Status).Margin(0, 0, 8, 0),
-                Ui.Text(lane.Name, 14, FontWeights.SemiBold).Margin(0, 0, 8, 0),
-                Ui.Caption(tasks.Count.ToString(CultureInfo.InvariantCulture)),
+            var add = Ui.IconButton("", $"Add a work item to {lane.Name}", () => Model.BeginNewTask(lane), 12).OnLaneHeading().Id($"list-add-{lane.Name}");
+            var heading = Parts.LaneHeading(Ui.Columns("auto,auto,auto,*,auto",
+                Parts.StatusIcon(lane.Status, ink: Parts.LaneInk).Margin(0, 0, 8, 0),
+                Ui.Text(lane.Name, 14, FontWeights.SemiBold, Parts.LaneInk).Margin(0, 0, 8, 0),
+                Ui.Code(tasks.Count.ToString(CultureInfo.InvariantCulture), 12, Parts.LaneInk),
                 null,
-                add).Margin(10, 14, 4, 4).Id($"list-lane-{lane.Name}"));
+                add), LaneColors.Heading(Model.Lanes, lane), new CornerRadius(6));
+            heading.Padding = new Thickness(12, 0, 0, 0);
+            column.Children.Add(heading.Margin(0, 14, 4, 4).Id($"list-lane-{lane.Name}"));
             foreach (var task in tasks)
             {
                 visibleTaskIds.Add(task.Id);
@@ -1295,7 +1300,7 @@ public sealed class ProjectView
             var card = Ui.Card(Ui.Column(10,
                 Ui.Columns("auto,*,auto", Ui.Icon("", 16, Ui.TextSecondary).Margin(0, 0, 8, 0), Ui.BodyStrong(module.Name), more),
                 Ui.Text(module.Description.Length == 0 ? "No description." : module.Description, 13, null, Ui.TextSecondary, wrap: true).Height(38),
-                Parts.ProgressBar(progress.Fraction, Ui.Accent),
+                Parts.ProgressBar(progress.Fraction, Ui.AccentMark),
                 Ui.Columns("*,auto", Ui.Caption($"{progress.Done} of {progress.Total} done"), Ui.Text(progress.Percent, 12, FontWeights.SemiBold)),
                 view)).Margin(0, 0, 12, 12);
             card.HorizontalAlignment = HorizontalAlignment.Stretch;

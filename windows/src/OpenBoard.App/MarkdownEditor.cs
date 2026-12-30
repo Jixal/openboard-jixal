@@ -681,11 +681,11 @@ public sealed class MarkdownEditor
                 Margin = new Thickness(0, 2, 0, 0),
                 CornerRadius = new CornerRadius(3),
                 BorderThickness = new Thickness(1),
-                BorderBrush = done ? Ui.Accent : Ui.ControlStrong,
-                Background = done ? Ui.Accent : Ui.Transparent,
+                BorderBrush = done ? Ui.AccentMark : Ui.ControlStrong,
+                Background = done ? Ui.AccentMark : Ui.Transparent,
                 VerticalAlignment = VerticalAlignment.Top,
                 AllowFocusOnInteraction = false,
-                Content = done ? Ui.Icon("", 10, Ui.Solid(Microsoft.UI.Colors.White)) : null,
+                Content = done ? Ui.Icon("", 10, Ui.Solid(Ui.ContrastInk(((SolidColorBrush)Ui.AccentMark).Color))) : null,
             }.Id($"notes-check-{line.Start}");
             var start = line.Start;
             var checkIndex = line.CheckIndex;
@@ -778,6 +778,7 @@ public sealed class MarkdownEditor
         var block = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
+            FontFamily = Ui.Body,
             FontSize = BodySize,
             LineHeight = 20,
             Foreground = line.IsQuote ? Ui.TextSecondary : Ui.TextPrimary,

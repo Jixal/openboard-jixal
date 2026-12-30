@@ -29,13 +29,13 @@ public sealed class TaskPanel
     private readonly ScrollViewer historyScroll = new() { HorizontalScrollMode = ScrollMode.Disabled };
     private readonly TextBlock breadcrumb = Ui.Caption("");
     private readonly FontIcon breadcrumbChevron = Ui.Icon("", 9, Ui.TextTertiary);
-    private readonly TextBlock identifier = Ui.Text("", 12, FontWeights.SemiBold, null).Id("panel-id");
+    private readonly TextBlock identifier = Ui.Code("").Id("panel-id");
     private readonly TextBlock notesHeading = Ui.BodyStrong("Notes");
     private readonly TextBlock attachmentsHeading = Ui.BodyStrong("Attachments");
     private readonly TextBlock attachmentsCount = Ui.Caption("");
     private readonly List<FontIcon> propertyIcons = new();
     private readonly List<TextBlock> propertyLabels = new();
-    private readonly TextBox title = new() { TextWrapping = TextWrapping.Wrap, FontSize = 17, FontWeight = FontWeights.SemiBold, PlaceholderText = "Title", AcceptsReturn = false };
+    private readonly TextBox title = new() { TextWrapping = TextWrapping.Wrap, FontFamily = Ui.Display, FontSize = 24, FontWeight = FontWeights.SemiBold, PlaceholderText = "Title", AcceptsReturn = false };
     private readonly Button saveTitle;
     private readonly ComboBox status = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly ComboBox kind = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -387,9 +387,10 @@ public sealed class TaskPanel
             if (isNew) detailsScroll.ChangeView(null, 0, null, true);
 
             status.Items.Clear();
-            foreach (var lane in Model.LanesFor(task.ProjectId))
+            var lanes = Model.LanesFor(task.ProjectId).ToList();
+            foreach (var lane in lanes)
             {
-                var item = new ComboBoxItem { Content = Ui.Row(8, Parts.StatusIcon(lane.Status), Ui.Text(lane.Name)), Tag = lane };
+                var item = new ComboBoxItem { Content = Ui.Row(8, Parts.LaneIcon(lanes, lane), Ui.Text(lane.Name)), Tag = lane };
                 status.Items.Add(item);
                 if (lane.Id == task.LaneId) status.SelectedItem = item;
             }
@@ -810,7 +811,7 @@ public sealed class TaskPanel
         {
             e.AcceptedOperation = DataPackageOperation.Copy;
             if (e.DragUIOverride is not null) e.DragUIOverride.Caption = "Attach";
-            attachmentsCard.BorderBrush = Ui.Accent;
+            attachmentsCard.BorderBrush = Ui.Selection;
         }
         else
         {
