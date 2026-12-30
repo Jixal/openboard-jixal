@@ -1,6 +1,11 @@
 # Local Windows x64 builds. Release CI packages its own artifacts.
 [CmdletBinding()]
-param([switch]$Offline)
+param(
+    [switch]$Offline,
+    # Retry a failed junction switch without rebuilding a verified local package.
+    [ValidatePattern('^[A-Za-z0-9_.-]+-[0-9]{8}-[0-9]{6}-[a-f0-9]{8}$')]
+    [string]$ActivateRelease
+)
 $ErrorActionPreference = 'Stop'
 $root = (Get-Item -LiteralPath $PSScriptRoot).Parent.FullName
 $dist = Join-Path $root 'dist'
@@ -27,20 +32,30 @@ try {
         [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath([string]$old.Target)) -ne $releases)) {
         throw "Refusing to replace an unmanaged path at $current"
     }
-    if (Test-Path -LiteralPath $out) { throw "Build already exists at $out" }
-    $cargoOptions = @()
-    $dotnetOptions = @()
-    if ($Offline) { $cargoOptions += '--offline'; $dotnetOptions += '--no-restore' }
-    Push-Location -LiteralPath (Join-Path $root 'core')
-    try {
-        cargo build --release --locked --lib --bin openboard @cargoOptions
-        if ($LASTEXITCODE) { throw 'Rust build failed.' }
-    } finally { Pop-Location }
-    Push-Location -LiteralPath $PSScriptRoot
-    try {
-        dotnet publish src/OpenBoard.App -c Release -r win-x64 -p:Platform=x64 -o $out @dotnetOptions
-        if ($LASTEXITCODE) { throw 'Windows publish failed.' }
-    } finally { Pop-Location }
+    if ($ActivateRelease) {
+        if (!$ActivateRelease.StartsWith("$slug-")) { throw 'Choose a release from the current branch.' }
+        $out = Join-Path $releases $ActivateRelease
+        $package = Get-Item -Force -LiteralPath $out -ErrorAction Stop
+        if (!$package.PSIsContainer -or ($package.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Expected a release directory at $out"
+        }
+        if ($oldTarget -eq $out) { Write-Output "Already active: $out"; return }
+    } else {
+        if (Test-Path -LiteralPath $out) { throw "Build already exists at $out" }
+        $cargoOptions = @()
+        $dotnetOptions = @()
+        if ($Offline) { $cargoOptions += '--offline'; $dotnetOptions += '--no-restore' }
+        Push-Location -LiteralPath (Join-Path $root 'core')
+        try {
+            cargo build --release --locked --lib --bin openboard @cargoOptions
+            if ($LASTEXITCODE) { throw 'Rust build failed.' }
+        } finally { Pop-Location }
+        Push-Location -LiteralPath $PSScriptRoot
+        try {
+            dotnet publish src/OpenBoard.App -c Release -r win-x64 -p:Platform=x64 -o $out @dotnetOptions
+            if ($LASTEXITCODE) { throw 'Windows publish failed.' }
+        } finally { Pop-Location }
+    }
     foreach ($name in @('OpenBoard.exe','OpenBoard.dll','OpenBoard.Core.dll','resources.pri','openboard_core.dll','bin\openboard.exe')) {
         if ((Get-Item -LiteralPath (Join-Path $out $name)).Length -eq 0) { throw "Empty file $name" }
     }

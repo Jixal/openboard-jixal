@@ -5,7 +5,113 @@ namespace OpenBoard.Core.Tests;
 
 public class ProjectTreeTests
 {
+    [Fact]
+    public void CategoriesPersistWhenEmptyAndCarryNestedProjectsAndStarsAcrossRenames()
+    {
+        var settings = AppSettings.InMemory();
+        settings.Set("sidebarProjectFolders", """{"a":"games/Arcade","b":"Games Pro"}""");
+        var tree = new ProjectTree(settings);
+        tree.Toggle("games/Arcade");
+        tree.ToggleStar("a");
+        Assert.Null(tree.SaveCategory(" Apps "));
+        Assert.NotNull(tree.SaveCategory("APPS"));
+        Assert.NotNull(tree.SaveCategory(" / "));
+        Assert.NotNull(tree.SaveCategory("Apps", "games"));
+        tree.ReorderCategory("Apps", 0);
+        Assert.Null(tree.SaveCategory("Play", "games"));
+        tree = new ProjectTree(settings);
+        Assert.Equal(new[] { "Apps", "Play", "Games Pro" }, tree.Categories);
+        Assert.True(tree.IsFolded("Play/Arcade"));
+        Assert.Equal("Play/Arcade", tree.Choice("a"));
+        Assert.Equal("Games Pro", tree.Choice("b"));
+        tree.Move("a", "Apps");
+        var root = new ProjectTree(settings).Build([P("a"), P("b")]);
+        Assert.Equal("a", Assert.Single(root.Children[0].Starred).Id);
+        Assert.Equal(0, root.Children[1].Count);
+        Assert.Equal(2, root.Count);
+        Assert.Empty(tree.Build([P("a")], "Play").Children);
+    }
+
+    [Fact]
+    public void MovingLastLegacyProjectKeepsItsCategoryAndIndependentStarFolding()
+    {
+        var settings = AppSettings.InMemory();
+        settings.Set("sidebarProjectFolders", """{"a":"Games"}""");
+        var tree = new ProjectTree(settings);
+        tree.ToggleStar("a");
+        tree.Toggle("Games/");
+        tree.Move("a", "Apps");
+        var restored = new ProjectTree(settings);
+        Assert.True(restored.IsFolded("Games/"));
+        Assert.False(restored.IsFolded("Apps/"));
+        Assert.Equal(new[] { "Games", "Apps" }, restored.Categories);
+        Assert.Empty(restored.Build([P("a")]).Children[0].Starred);
+        Assert.Single(restored.Build([P("a")]).Children[1].Starred);
+    }
+
+    [Fact]
+    public void AlphabeticalViewPreservesManualOrderAcrossEditsAndRestarts()
+    {
+        var settings = AppSettings.InMemory();
+        var tree = new ProjectTree(settings);
+        tree.SaveCategory("apps");
+        tree.SaveCategory("Games");
+        tree.ReorderCategory("Games", 0);
+        Assert.False(tree.AlphabeticalCategories);
+        tree.AlphabeticalCategories = true;
+        tree = new ProjectTree(settings);
+        Assert.Equal(new[] { "apps", "Games" }, tree.Build([]).Children.Select(f => f.Name));
+        tree.SaveCategory("Work", "Games");
+        tree.Move("a", "Books");
+        Assert.Equal(new[] { "apps", "Books", "Work" }, tree.Build([P("a")]).Children.Select(f => f.Name));
+        tree.AlphabeticalCategories = false;
+        Assert.Equal(new[] { "Work", "apps", "Books" }, new ProjectTree(settings).Build([P("a")]).Children.Select(f => f.Name));
+    }
+
+    [Fact]
+    public void InlineStarsLeadEachListInProjectOrderEvenAfterLegacyCollapse()
+    {
+        var tree = new ProjectTree(AppSettings.InMemory());
+        var projects = new[] { P("a"), P("b"), P("c"), P("d"), P("e") };
+        foreach (var id in new[] { "a", "b", "c" }) tree.Move(id, "Games");
+        tree.Toggle("Games/");
+        tree.ToggleStar("c");
+        tree.ToggleStar("b");
+        tree.ToggleStar("e");
+        var root = tree.Build(projects);
+        Assert.Equal(new[] { "b", "c", "a" }, root.Children.Single().DisplayProjects.Select(p => p.Id));
+        Assert.Equal(new[] { "e", "d" }, root.DisplayProjects.Select(p => p.Id));
+        tree.ToggleStar("b");
+        Assert.Equal(new[] { "c", "a", "b" }, tree.Build(projects).Children.Single().DisplayProjects.Select(p => p.Id));
+    }
+
     private static Project P(string id) => new() { Id = id, Name = id };
+
+    [Fact]
+    public void StarsPersistInBoardOrderAndPreserveFolderSearchAndPlacement()
+    {
+        var settings = AppSettings.InMemory();
+        var tree = new ProjectTree(settings);
+        tree.Move("B", "Work/Design");
+        tree.ToggleStar("C");
+        tree.ToggleStar("B");
+        var restored = new ProjectTree(settings);
+        var projects = new[] { P("A"), P("B") with { Name = "Renamed" }, P("C") };
+        var root = restored.Build(projects);
+        Assert.Equal(3, root.Count);
+        Assert.True(root.Contains("B"));
+        Assert.Equal(projects[2], Assert.Single(root.Starred));
+        Assert.Equal(projects[1], Assert.Single(Assert.Single(root.Children).Starred));
+        Assert.Equal(projects[0], Assert.Single(root.Projects));
+        Assert.Equal(projects[1], Assert.Single(restored.Build(projects, "design renamed").Children.Single().Starred));
+        Assert.Empty(restored.Build(projects[..1]).Starred);
+        restored.ToggleStar("B");
+        restored.ToggleStar("C");
+        root = new ProjectTree(settings).Build(projects);
+        Assert.Empty(root.Starred);
+        Assert.Equal(new[] { projects[0], projects[2] }, root.Projects);
+        Assert.True(Assert.Single(root.Children).Contains("B"));
+    }
 
     [Fact]
     public void ProjectsStayAtRootInBoardOrderIncludingNamesThatLookLikeFolders()
@@ -30,7 +136,7 @@ public class ProjectTreeTests
         Assert.Equal("B", Assert.Single(Assert.Single(grouped.Children).Projects).Id);
         tree.Move("B", "");
         var restored = new ProjectTree(settings).Build(projects);
-        Assert.Empty(restored.Children);
+        Assert.Equal(0, Assert.Single(restored.Children).Count);
         Assert.Equal(projects, restored.Projects);
     }
 

@@ -133,6 +133,18 @@ foreach ($theme in @('light', 'dark')) {
         Shot 'overview'
     }
 
+    Step 'star and unstar a project' {
+        Gone 'sidebar-star-WEB'
+        Invoke-Ui 'sidebar-project-menu'
+        Invoke-Ui 'project-menu-star'
+        Wait 'sidebar-star-WEB'
+        Wait 'sidebar-tab-tasks'
+        Shot 'starred-project'
+        Keys 'ctrl+d'
+        Gone 'sidebar-star-WEB'
+        Wait 'sidebar-project-WEB'
+    }
+
     Step 'sidebar toggle and shortcut' {
         Invoke-Ui 'titlebar-sidebar-toggle'
         Gone 'sidebar-project-WEB'
@@ -162,6 +174,17 @@ foreach ($theme in @('light', 'dark')) {
         Invoke-Ui 'panel-tab-history'
         Wait 'panel-history'
         Shot 'task-history'
+        Invoke-Ui 'panel-tab-discussion'
+        Wait 'discussion-input'
+        Set-UiValue 'discussion-input' 'Keep the original description'
+        Invoke-Ui 'discussion-comment'
+        Wait 'Keep the original description'
+        Set-UiValue 'discussion-input' 'Adjust the spacing'
+        Invoke-Ui 'discussion-changes'
+        Wait 'Adjust the spacing'
+        Invoke-Ui 'discussion-approve'
+        Wait 'Approved'
+        Shot 'task-discussion'
         Invoke-Ui 'panel-tab-details'
     }
 

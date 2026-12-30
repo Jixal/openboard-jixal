@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Tests S3 Sync without a real bucket: a small S3 server in this process (it checks every
-request's signature), three stores in a temporary folder, and the `openboard` command.
+request's signature), isolated stores in a temporary folder, and the `openboard` command.
 
     python3 samples/connector/s3/test.py [path/to/openboard]
 
 The default command is core/target/debug/openboard (`cd core && cargo build`).
 """
+import contextlib
 import hashlib
 import http.server
 import importlib.machinery
@@ -13,8 +14,8 @@ import importlib.util
 import json
 import os
 import re
-import shutil
 import sqlite3
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -181,8 +182,9 @@ class Device:
             self.ob("connector", "set", "s3", key, stdin=value)
 
     def ob(self, *args, stdin=None, ok=True):
-        env = dict(os.environ, OPENBOARD_SECRETS="file", OPENBOARD_ACTOR="tester")
-        done = subprocess.run([OPENBOARD, "--store", self.store, *args], input=stdin, text=True,
+        env = dict(os.environ, OPENBOARD_SECRETS="file", OPENBOARD_ACTOR="tester",
+                   SSL_CERT_FILE=os.path.join(os.path.dirname(self.folder), "cert.pem"))
+        done = subprocess.run([OPENBOARD, "--store", self.store, *args], input=stdin, encoding="utf-8",
                               capture_output=True, env=env)
         if ok and done.returncode != 0:
             raise AssertionError("openboard {} failed: {}{}".format(" ".join(args), done.stdout, done.stderr))
@@ -213,22 +215,56 @@ class Device:
         return tasks, named
 
 
+@contextlib.contextmanager
+def test_bucket():
+    with tempfile.TemporaryDirectory(prefix="s3-test-") as root:
+        cert, key = (os.path.join(root, name) for name in ("cert.pem", "key.pem"))
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                        "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+                        "-keyout", key, "-out", cert], check=True, stderr=subprocess.PIPE)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(cert, key)
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeS3) as server:
+            server.socket = context.wrap_socket(server.socket, server_side=True)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                yield (root, "https://127.0.0.1:{}".format(server.server_address[1]))
+            finally:
+                server.shutdown()
+
+
 def main():
     signing_examples()
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeS3)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    endpoint = "http://127.0.0.1:{}".format(server.server_address[1])
-    root = tempfile.mkdtemp(prefix="s3-test-")
-    try:
+    for url in ("http://127.0.0.1", "http://example.org", "https://user:pass@example.org"):
+        try:
+            s3.Bucket({"endpoint": url})
+        except s3.Stop as error:
+            check(error.setting == "endpoint", "reject unsafe endpoint")
+        else:
+            raise AssertionError("accepted unsafe endpoint")
+    with test_bucket() as (root, endpoint):
         a = Device(root, "A", endpoint)
+        try:
+            s3.NoRedirect().redirect_request(None, None, 302, "", {}, "http://example.org")
+        except s3.Stop as error:
+            check(error.setting == "endpoint", "reject redirects of signed requests")
+        else:
+            raise AssertionError("followed an endpoint redirect")
         # A board from before the change feed existed: its rows have no change lines.
         a.ob("import", os.path.join(REPO, "samples", "sample-data.json"))
-        with sqlite3.connect(a.store) as db:
+        with contextlib.closing(sqlite3.connect(a.store)) as db, db:
             db.execute("DELETE FROM change_feed")
             db.execute("DELETE FROM field_clock")
         b = Device(root, "B", endpoint)
 
         check(a.sync() == "Up to date", "A sends its board as a base (no change lines yet)")
+        entry = ("boards", "openboard/devices/{}.json".format(a.device()))
+        check(b"Mac A" not in FakeS3.objects[entry] and b"last_seen" not in FakeS3.objects[entry],
+              "device metadata is encrypted")
+        FakeS3.objects[entry] = b'{"name":"legacy plaintext"}'
+        check("legacy plaintext" not in b.run("--check")["answer"]["message"], "ignore unverified names")
+        a.sync()
+        check("sealed" in json.loads(FakeS3.objects[entry]), "old device record replaced in place")
         check(b.sync().startswith("Received"), "B receives A's board")
         check(a.board() == b.board(), "A and B have the same board")
         check(len(b.board()[0]) == 56, "B has all 56 work items")
@@ -392,9 +428,6 @@ def main():
         removed = e.json("connector", "remove", "s3", "--yes")
         check(e_entry not in FakeS3.objects and "tidy_up_error" not in removed, "remove takes the device out of the list")
         print("all passed ({} requests)".format(FakeS3.requests))
-    finally:
-        server.shutdown()
-        shutil.rmtree(root)
 
 
 if __name__ == "__main__":

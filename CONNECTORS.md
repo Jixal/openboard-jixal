@@ -105,8 +105,10 @@ A connector may always use `connector-state` for its own id, and `changes --conn
 id. It may never run `mcp`, `connector …`, or `repository`. Each call in an `openboard batch` is
 checked the same way.
 
-Permissions keep a connector to what it said it does. They are not a sandbox: the program runs as
-the person who added it.
+Install only connectors and updates you trust. A connector runs as you, with access to your
+files and network. Permissions restrict OpenBoard commands only. The runner checks the connector
+ID and approved permissions before each launch and callback. Review and reinstall a connector
+if those change.
 
 ### Settings
 
@@ -150,6 +152,11 @@ Environment:
 - `OPENBOARD`: the `openboard` command to call. Use this path, not one on `PATH`.
 - `OPENBOARD_STORE`: the store it runs on (the command already uses it).
 - `OPENBOARD_CONNECTOR` and `OPENBOARD_ACTOR`: its id. Its edits show in History under it.
+
+The runner passes through basic OS paths, home and temporary directories, locale, certificate
+paths and OpenBoard configuration. Supply tokens through secret settings instead of shell
+environment variables. Never print secrets. OpenBoard masks known values in logs and structured
+messages before saving status, but cannot recognize all transformations.
 
 Stdin, one JSON object, then closed:
 
@@ -212,8 +219,7 @@ openboard connector add FOLDER --yes    # copies it into the connectors folder
 Connectors live beside the store: `~/Library/Application Support/OpenBoard/Connectors/` on a Mac,
 `~/.local/share/OpenBoard/connectors/` on Linux, `%APPDATA%\OpenBoard\Connectors\` on Windows. Adding
 a folder whose id is already there updates it: settings and secrets stay, and new permissions are
-asked for. On a Mac the quarantine flag is cleared after you confirm; sign and notarize what you
-ship. Links inside the folder, and a program outside it, are refused.
+asked for. On a Mac, sign and notarize what you ship. OpenBoard does not clear quarantine. Links inside the folder, and a program outside it, are refused.
 
 `openboard connector serve` runs connectors by their mode on a computer without the app; only one
 of the two runs them at a time.

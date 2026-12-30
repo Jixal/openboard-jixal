@@ -24,6 +24,8 @@ public sealed class TaskPanel
     private readonly Grid root = new() { Padding = new Thickness(12, 12, 12, 0) };
     private readonly SelectorBar tabs = new();
     private readonly SelectorBarItem detailsTab = new() { Text = "Details" };
+    private readonly SelectorBarItem discussionTab = new() { Text = "Discussion" };
+    private readonly TaskDiscussion discussion;
     private readonly SelectorBarItem historyTab = new() { Text = "History" };
     private readonly ScrollViewer detailsScroll = new() { HorizontalScrollMode = ScrollMode.Disabled };
     private readonly ScrollViewer historyScroll = new() { HorizontalScrollMode = ScrollMode.Disabled };
@@ -103,6 +105,9 @@ public sealed class TaskPanel
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         tabs.Items.Add(detailsTab);
+        discussion = new TaskDiscussion(shell);
+        tabs.Items.Add(discussionTab);
+        discussionTab.Id("panel-tab-discussion");
         tabs.Items.Add(historyTab);
         tabs.SelectedItem = detailsTab;
         detailsTab.Id("panel-tab-details");
@@ -122,7 +127,9 @@ public sealed class TaskPanel
         {
             if (Model.SelectedTask is { } task) Parts.TaskMenu(shell, task).ShowAt(more);
         };
-        root.Children.Add(Ui.Columns("*,auto,auto,auto", tabs, expand, more, close));
+        breadcrumb.TextTrimming = TextTrimming.CharacterEllipsis;
+        var heading = Ui.Columns("*,auto,auto", breadcrumb, breadcrumbChevron, identifier);
+        root.Children.Add(Ui.Column(2, Ui.Columns("*,auto,auto,auto", heading, expand, more, close), tabs));
 
         saveTitle = SaveButton(SaveText).Id("panel-save-title");
         saveNotes = SaveButton(SaveText).Id("panel-save-notes");
@@ -197,7 +204,7 @@ public sealed class TaskPanel
         }, 11).Id("panel-copy-id");
 
         var head = Ui.Column(6,
-            Ui.Columns("*,auto", Ui.Row(6, breadcrumb, breadcrumbChevron, identifier), copy),
+            Ui.Columns("*,auto", Ui.BodyStrong("Title"), copy),
             Ui.Columns("*,auto", title, saveTitle));
         var properties = Ui.Column(6,
             Property("Status", "", status),
@@ -235,6 +242,8 @@ public sealed class TaskPanel
         details.SizeChanged += (_, _) => FitNotes();
         detailsScroll.SizeChanged += (_, _) => FitNotes();
         Grid.SetRow(detailsScroll, 1);
+        Grid.SetRow(discussion.Element, 1);
+        root.Children.Add(discussion.Element);
         Grid.SetRow(historyScroll, 1);
         root.Children.Add(detailsScroll);
         root.Children.Add(historyScroll);
@@ -307,7 +316,9 @@ public sealed class TaskPanel
 
     private void ShowTab()
     {
-        detailsScroll.Visibility = showsHistory ? Visibility.Collapsed : Visibility.Visible;
+        detailsScroll.Visibility = tabs.SelectedItem == detailsTab ? Visibility.Visible : Visibility.Collapsed;
+        discussion.Element.Visibility = tabs.SelectedItem == discussionTab ? Visibility.Visible : Visibility.Collapsed;
+        if (tabs.SelectedItem == discussionTab && Model.SelectedTask is { } selected) discussion.Show(selected);
         historyScroll.Visibility = showsHistory ? Visibility.Visible : Visibility.Collapsed;
         if (showsHistory && Model.SelectedTask is { } task) RenderHistory(HistoryFor(task));
     }
@@ -422,6 +433,7 @@ public sealed class TaskPanel
             var history = HistoryFor(task);
             RenderDates(task, history);
             UpdateSaveButtons();
+            if (tabs.SelectedItem == discussionTab) discussion.Show(task);
             if (showsHistory) RenderHistory(history);
         }
         finally

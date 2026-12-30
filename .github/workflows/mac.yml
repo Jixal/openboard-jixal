@@ -44,5 +44,8 @@ jobs:
           workspaces: core
       - name: Build the app
         run: SIGN_IDENTITY=- mac/build.sh
+      - name: Check backup retention
+        working-directory: mac
+        run: swift test --filter BackupRetentionTests
       - name: Make the DMG
         run: mac/tools/make_dmg.sh "$HOME/Applications/OpenBoard.app" dist/ci.dmg

@@ -2,8 +2,13 @@
 
 Syncs your board between devices through a bucket you own, on any S3-compatible service:
 Cloudflare R2, Backblaze B2, MinIO, AWS S3, Wasabi, and others. There is no server of ours.
-Everything is encrypted with your passphrase before it leaves the device, so the provider sees
-only ciphertext and object names.
+Board contents and device records are encrypted before upload. The provider still sees object
+names (including device IDs and sequence numbers), sizes and access times. Use the exact HTTPS
+endpoint. HTTP and redirects are refused.
+
+Upgrade all devices to 0.2.0 or later. Each replaces its old plaintext device record on its next
+successful sync. Until then, other devices show a short ID. If the bucket keeps older versions,
+check its retention policy for previous device records.
 
 It's a sample for people writing connectors: one Python file with no packages (Python 3.9 or
 newer). It uses secrets, Validate, the change feed with a saved place, `apply`, device ids,
@@ -34,7 +39,7 @@ its own objects, so nothing needs a lock:
 
 ```
 openboard/
-  devices/<device>.json                       name and last seen (no board data)
+  devices/<device>.json                       encrypted name and last seen
   base/<device>.jsonl.enc                     the board when the device joined, sent once
   changes/<device>/<first>-<last>.jsonl.enc   its changes, numbered by the device's feed
 ```
@@ -51,7 +56,7 @@ You need a bucket and an access key that can read and write it:
 | Cloudflare R2 | `https://<account id>.r2.cloudflarestorage.com` (R2 › API › Manage API tokens, "Object Read & Write") | `auto` |
 | Backblaze B2 | `https://s3.<region>.backblazeb2.com` (an application key for the bucket) | e.g. `us-west-004` |
 | AWS S3 | `https://s3.<region>.amazonaws.com` | e.g. `us-east-1` |
-| MinIO | `http://<host>:9000` | `us-east-1` |
+| MinIO | `https://<host>:9000` | `us-east-1` |
 
 On each device, use the same bucket, folder, and passphrase:
 
@@ -85,7 +90,7 @@ device go.
 - **Encryption.** The standard library has no AEAD cipher, so the sample uses HMAC-SHA256 twice:
   in counter mode as the keystream, and over the object's name, nonce, and ciphertext to
   authenticate it (encrypt-then-MAC). Keys come from the passphrase through PBKDF2-SHA256 with
-  600,000 rounds, salted with the bucket and folder. Each object starts with `OBS1`, so a
+  600,000 rounds, salted with the bucket and folder. Each encrypted payload starts with `OBS1`, so a
   connector built on it can move to XChaCha20-Poly1305 or [age](https://age-encryption.org) and
   still read old objects. For anything beyond a sample, use one of those.
 - **Two devices editing at once** is fine: edits to different fields both stay, and for the same
@@ -109,8 +114,8 @@ device go.
 
 ## Test
 
-`test.py` runs six devices against a small S3 server of its own, which checks every request's
-signature. Besides syncing, it covers a device set up with the wrong folder and then moved, a lost
+`test.py` requires OpenSSL to generate a temporary localhost certificate. It runs simulated devices
+against a local HTTPS server that checks every request's signature. Besides syncing, it covers a device set up with the wrong folder and then moved, a lost
 base, an emptied folder, an object written with another passphrase, and Reset. It also checks the signing against AWS's published examples. No bucket or network is
 needed:
 

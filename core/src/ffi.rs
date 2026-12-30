@@ -223,6 +223,9 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
         "delete_lane" => to_json(store.delete_lane(a.get("id")?, a.get("move_tasks_to")?)),
 
         "tasks" => to_json(store.tasks(a.get("project_id")?)),
+        "discussion" => to_json(store.discussion(a.get("id")?)),
+        "add_comment" => to_json(store.add_comment(a.get("id")?, a.get("kind")?, a.get("message")?)),
+        "input_needed" => to_json(store.input_needed(a.optional("project_id")?)),
         "project_chat" => to_json(store.project_chat(a.get("project_id")?)),
         "link_codex_thread" => to_json(store.link_codex_thread(a.get("seq")?, a.get("thread_id")?)),
         "start_chat" => to_json(store.start_chat(
@@ -232,6 +235,7 @@ fn dispatch(store: &ProjectStore, method: &str, args: &Value) -> Result<Result<V
             a.get("prompt")?,
             a.get("claim")?,
             a.optional("continue_seq")?,
+            a.optional("discussion")?.unwrap_or(false),
         )),
         "finish_chat" => to_json(store.finish_chat(a.get("seq")?, a.get("claim")?, a.get("outcome")?, a.get("reply")?)),
         "create_task" => to_json(store.create_task(a.get("lane_id")?, a.get("title")?, a.get("at_top")?)),

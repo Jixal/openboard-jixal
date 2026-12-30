@@ -123,6 +123,18 @@ pub struct Installed {
     pub folder: PathBuf,
 }
 
+impl Installed {
+    /// Recheck the stored grant at launch and on callbacks. Editing connector.json is not consent.
+    pub(crate) fn check_grant(&self, id: &str) -> Result<(), CoreError> {
+        if self.manifest.id != id || self.manifest.permissions.iter().any(|p| !self.saved.granted.contains(p)) {
+            return Err(CoreError::invalid(format!(
+                "Connector {id} changed its identity or permissions. Review and reinstall it before running."
+            )));
+        }
+        Ok(())
+    }
+}
+
 /// What adding a connector folder would do, for the person to agree to first.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proposal {
@@ -231,6 +243,9 @@ impl Connectors {
             }
         }
         copy_folder(source, &incoming)?;
+        if Manifest::read(&incoming)? != proposal.manifest {
+            return Err(CoreError::invalid("The connector changed during installation. Review it again."));
+        }
         if target.exists() {
             let ours = target.join(OURS);
             if ours.exists() {
@@ -242,7 +257,6 @@ impl Connectors {
         if outgoing.exists() {
             std::fs::remove_dir_all(&outgoing)?;
         }
-        clear_quarantine(&target);
         let mut saved = self.get(&id)?.saved;
         saved.granted = proposal.manifest.permissions.clone();
         saved.granted.sort();
@@ -580,18 +594,6 @@ fn copy_folder(source: &Path, target: &Path) -> Result<(), CoreError> {
     Ok(())
 }
 
-/// The person agreed to add it, so its downloaded files may run (macOS marks them otherwise).
-fn clear_quarantine(folder: &Path) {
-    if cfg!(target_os = "macos") {
-        let _ = std::process::Command::new("/usr/bin/xattr")
-            .args(["-dr", "com.apple.quarantine"])
-            .arg(folder)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
-    }
-}
-
 /// When a `schedule` connector that's on runs next (milliseconds): after its last run by its
 /// `every`, now if a duration never ran, the coming time of a cron line that never ran.
 pub fn next_run(installed: &Installed) -> Option<i64> {
@@ -653,6 +655,21 @@ pub(crate) mod tests {
             ],
             "contract": 1
         })
+    }
+
+    #[test]
+    fn changes_to_connector_identity_or_permissions_require_approval() {
+        let (source, connectors) = fixture(sample(), "");
+        let installed = connectors.add(&source).unwrap();
+        installed.check_grant("github").unwrap();
+        assert!(installed.check_grant("other").is_err());
+        let mut changed = sample();
+        changed["permissions"] = json!(["read", "delete"]);
+        std::fs::write(installed.folder.join("connector.json"), changed.to_string()).unwrap();
+        assert!(connectors.get("github").unwrap().check_grant("github").is_err());
+        std::fs::write(source.join("connector.json"), changed.to_string()).unwrap();
+        connectors.add(&source).unwrap().check_grant("github").unwrap();
+        std::fs::remove_dir_all(source.parent().unwrap()).unwrap();
     }
 
     #[test]

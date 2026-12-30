@@ -61,11 +61,14 @@ public sealed class ProjectStore : IDisposable
 
 
     public List<TaskItem> Tasks(string projectId) => Call<List<TaskItem>>("tasks", new { project_id = projectId });
+    public List<ChatTurn> Discussion(string id) => Call<List<ChatTurn>>("discussion", new { id });
+    public void AddComment(string id, string kind, string message) => Run("add_comment", new { id, kind, message });
+    public List<string> InputNeeded(string? projectId) => Call<List<string>>("input_needed", new { project_id = projectId });
     public List<ChatTurn> ProjectChat(string projectId) => Call<List<ChatTurn>>("project_chat", new { project_id = projectId });
     internal void LinkCodexThread(long seq, Guid threadId) =>
         Run("link_codex_thread", new { seq, thread_id = threadId });
-    internal ChatTurn StartChat(string projectId, string? taskId, string agent, string prompt, string claim, long? continueSeq = null) =>
-        Call<ChatTurn>("start_chat", new { project_id = projectId, task_id = taskId, agent, prompt, claim, continue_seq = continueSeq });
+    internal ChatTurn StartChat(string projectId, string? taskId, string agent, string prompt, string claim, long? continueSeq = null, bool discussion = false) =>
+        Call<ChatTurn>("start_chat", new { project_id = projectId, task_id = taskId, agent, prompt, claim, continue_seq = continueSeq, discussion });
     internal void FinishChat(long seq, string claim, string outcome, string reply) =>
         Run("finish_chat", new { seq, claim, outcome, reply });
     public TaskItem CreateTask(string laneId, string title, bool atTop) => Call<TaskItem>("create_task", new { lane_id = laneId, title, at_top = atTop });

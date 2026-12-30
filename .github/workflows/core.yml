@@ -43,3 +43,8 @@ jobs:
       - name: Tests
         run: cargo test --locked
         working-directory: core
+      - name: Test sync with a local HTTPS bucket
+        run: |
+          cargo build --locked --bin openboard
+          python3 -B ../samples/connector/s3/test.py target/debug/openboard
+        working-directory: core

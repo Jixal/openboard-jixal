@@ -146,6 +146,7 @@ public static class Commands
 
         var project = new List<AppCommand?>
         {
+            C("star-project", "Toggle Project Star", "\uE734", VirtualKey.D, Ctrl, HasSpace, () => WithSpace(shell.Sidebar.ToggleStar)),
             C("change-icon", "Change Icon…", "", VirtualKey.I, CtrlAlt, HasSpace, () => WithSpace(model.ChangeIcon)),
             C("rename-project", "Rename", "", VirtualKey.R, CtrlAlt, HasSpace, () => WithSpace(model.BeginRename)),
             C("edit-theme", "Edit Theme…", "", VirtualKey.T, CtrlShift, HasSpace, () => WithSpace(model.EditTheme)),
@@ -155,6 +156,7 @@ public static class Commands
             null,
             C("export-project", "Export Project…", "", VirtualKey.E, CtrlAlt, HasSpace, () => WithSpace(p => _ = DataTransfer.ExportProject(shell, p))),
             C("archived-items", "Archived Work Items…", "", VirtualKey.None, None, HasSpace, () => WithSpace(p => model.ArchiveProjectId = p.Id)),
+            C("new-category", "New Category…", "\uE8F4", VirtualKey.G, CtrlAlt, Always, () => _ = shell.Sidebar.EditCategory()),
             C("manage-projects", "Manage Projects…", "", VirtualKey.P, CtrlAlt, Always, () => model.IsManagingProjects = true),
             null,
             C("archive-project", "Archive Project", "", VirtualKey.A, CtrlAlt, HasSpace, () => WithSpace(model.ArchiveProject)),

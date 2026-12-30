@@ -115,6 +115,8 @@ public sealed class AppModel : INotifyPropertyChanged
     private Dictionary<string, IReadOnlyList<TaskLabel>> cachedLabelsByProject = new(StringComparer.Ordinal);
     private Dictionary<string, IReadOnlyList<Module>> cachedModulesByProject = new(StringComparer.Ordinal);
     private Dictionary<string, List<Pin>> pinsByProject = new();
+    private HashSet<string> inputNeeded = new();
+    public bool NeedsInput(TaskItem task) => task.Status != TaskStatus.Done && inputNeeded.Contains(task.Id);
     private HashSet<string> blockedTaskIds = new();
     private string? lastSpaceId;
     private long seenDataVersion;
@@ -524,6 +526,7 @@ public sealed class AppModel : INotifyPropertyChanged
         LabelFilter = LabelFilter.Where(labelId => labelsById.ContainsKey(labelId)).ToHashSet();
         if (ModuleFilter is { } module && !modulesById.ContainsKey(module)) ModuleFilter = null;
         tasksByLane = Tasks.GroupBy(task => task.LaneId).ToDictionary(group => group.Key, group => group.ToList());
+        inputNeeded = (Attempt(() => Store.InputNeeded(destination.ProjectId)) ?? []).ToHashSet();
         blockedTaskIds = (Attempt(() => Store.BlockedTaskIds(destination.ProjectId)) ?? new List<string>()).ToHashSet();
         if (selectedTaskId is { } selected && Tasks.All(task => task.Id != selected)) SelectedTaskId = null;
         Changed(nameof(Tasks));

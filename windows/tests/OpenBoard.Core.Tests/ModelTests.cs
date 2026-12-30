@@ -645,6 +645,9 @@ public class ModelTests
         using var temp = new TempStore(seeded: true);
         var settings = AppSettings.InMemory();
         var model = temp.Model(settings);
+        var folder = Directory.CreateDirectory(Backups.Folder(temp.Path)).FullName;
+        string[] unrelated = ["000.json", "OpenBoard 0000-99-99T00-00-00.json", "OpenBoard notes.json", "zzz.json"];
+        foreach (var name in unrelated) File.WriteAllText(Path.Combine(folder, name), "keep");
         var start = new DateTime(2026, 1, 1, 9, 0, 0);
         try
         {
@@ -655,7 +658,9 @@ public class ModelTests
                 Assert.False(Backups.RunIfDue(model));
             }
             var files = Directory.GetFiles(Backups.Folder(temp.Path), "*.json");
-            Assert.Equal(Backups.Kept, files.Length);
+            foreach (var name in unrelated) Assert.Equal("keep", File.ReadAllText(Path.Combine(folder, name)));
+            Assert.Equal(Backups.Kept + unrelated.Length, files.Length);
+            Assert.False(File.Exists(Path.Combine(folder, "OpenBoard 2026-01-02T09-00-00.json")));
             Assert.Contains(files, file => file.EndsWith("OpenBoard 2026-01-16T09-00-00.json"));
             settings.Set(SettingKey.AutomaticBackups, false);
             Day.Now = () => start.AddDays(40);

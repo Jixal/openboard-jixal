@@ -29,8 +29,9 @@ public sealed partial class SidebarView
         projectHeading = Ui.Text("Projects", 13, FontWeights.SemiBold, secondaryInk);
         var add = Ui.IconButton("\uE710", "New project (Ctrl+Shift+N)", Model.BeginNewProject, 15).Id("spacebar-new-project");
         projectImport = Ui.IconButton("\uE8B5", "Import Project…", () => _ = GitDialogs.ImportProject(shell), 15).Id("sidebar-import-project");
-        add.Foreground = projectImport.Foreground = secondaryInk;
-        projectArea.Children.Add(Ui.Columns("*,auto,auto", projectHeading, projectImport, add).Margin(12, 4, 6, 2));
+        var category = Ui.IconButton("\uE8F4", "New category (Ctrl+Alt+G)", () => _ = EditCategory(), 15).Id("sidebar-new-category");
+        add.Foreground = category.Foreground = projectImport.Foreground = secondaryInk;
+        projectArea.Children.Add(Ui.Columns("*,auto,auto,auto", projectHeading, category, projectImport, add).Margin(12, 4, 6, 2));
         projectSearch.Id("project-list-filter", "Search projects").Tip("Search project names, keys and groups (Ctrl+P)");
         projectSearch.Margin = new Thickness(10, 0, 10, 8);
         Grid.SetRow(projectSearch, 1);

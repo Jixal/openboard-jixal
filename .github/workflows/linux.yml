@@ -42,6 +42,15 @@ jobs:
       - name: Formatting
         run: cargo fmt --check
         working-directory: linux
+      - name: Check the active Linux keyring backend
+        working-directory: linux
+        run: |
+          # The optional async backend in keyring 3 pulls in zbus 4 (RUSTSEC-2026-0724).
+          tree=$(cargo tree --locked -e normal --prefix none)
+          if grep -q '^zbus v4[.]' <<< "$tree"; then
+            echo "::error::Use the synchronous Secret Service backend or upgrade zbus."
+            exit 1
+          fi
       - name: Lints
         run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: linux

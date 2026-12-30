@@ -472,8 +472,62 @@ public sealed partial class SidebarView
     }
 
 
-    private void EnableProjectDrag(StackPanel rows, Button button, string projectId)
+    public async Task EditCategory(string? previous = null)
     {
+        var input = new TextBox { Header = "Category name", Text = previous ?? "", MaxLength = 100,
+            PlaceholderText = "Games" }.Id("category-name");
+        var dialog = new ContentDialog
+        {
+            Title = previous is null ? "New Category" : "Rename Category",
+            Content = input, PrimaryButtonText = previous is null ? "Create" : "Save",
+            CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
+        };
+        dialog.Opened += (_, _) => { input.Focus(FocusState.Programmatic); input.SelectAll(); };
+        dialog.PrimaryButtonClick += (_, e) =>
+        {
+            if (tree.SaveCategory(input.Text, previous) is not { } error) return;
+            input.Header = error;
+            e.Cancel = true;
+        };
+        if (await shell.ShowDialog(dialog) != ContentDialogResult.Primary) return;
+        projectSearch.Text = "";
+        FilterProjects();
+        revealCategory = input.Text.Trim();
+        RefreshFolders();
+    }
+
+    private string? revealCategory;
+    private readonly Dictionary<Button, string> dropTargets = [];
+
+    private void SetAlphabeticalCategories(bool enabled)
+    {
+        tree.AlphabeticalCategories = enabled;
+        RefreshFolders();
+    }
+
+    private MenuFlyout CategoryMenu(string name)
+    {
+        var names = tree.Categories.ToList();
+        var index = names.IndexOf(name);
+        void Move(int delta)
+        {
+            tree.ReorderCategory(name, index + delta);
+            revealCategory = name;
+            RefreshFolders();
+        }
+        return Ui.Menu(
+            Ui.Item("Rename Category…", () => _ = EditCategory(name), "\uE8AC", "category-rename"),
+            Ui.Item("Move Up", () => Move(-1), "\uE74A", "category-up", !tree.AlphabeticalCategories && index > 0),
+            Ui.Item("Move Down", () => Move(1), "\uE74B", "category-down", !tree.AlphabeticalCategories && index < names.Count - 1),
+            Ui.Separator(),
+            Ui.Toggle("Sort categories A–Z", tree.AlphabeticalCategories, SetAlphabeticalCategories)
+                .Id("category-sort-az"));
+    }
+
+    private void EnableProjectDrag(Button button, string projectId, string path)
+    {
+        var rows = treeRows;
+        dropTargets[button] = path;
         // Buttons capture the pointer for a click. Take over only after a vertical drag.
         uint? pressed = null;
         double start = 0;
@@ -497,8 +551,10 @@ public sealed partial class SidebarView
             var point = e.GetCurrentPoint(rows);
             if (!point.Properties.IsLeftButtonPressed) { Reset(); return; }
             if (target is null && !ProjectRowDrag.Starts(start, point.Position.Y)) return;
-            var buttons = rows.Children.Select(row => row as Button ?? (row as Grid)?.Children.FirstOrDefault() as Button)
-                .OfType<Button>().Where(item => item.Tag is string).ToList();
+            var viewport = e.GetCurrentPoint(treeScroll).Position;
+            if (viewport.Y < 20 || viewport.Y > treeScroll.ViewportHeight - 20)
+                treeScroll.ChangeView(null, treeScroll.VerticalOffset + (viewport.Y < 20 ? -12 : 12), null, true);
+            var buttons = dropTargets.Keys.Where(b => IsVisible(b) && b.ActualHeight > 0).ToList();
             var index = ProjectRowDrag.Target(buttons.Select(row => (row.TransformToVisual(rows).TransformPoint(default).Y, row.ActualHeight)).ToList(),
                 rows.ActualWidth, point.Position.X, point.Position.Y);
             var next = index < 0 ? null : buttons[index];
@@ -513,7 +569,17 @@ public sealed partial class SidebarView
             var drop = target;
             Reset();
             if (drop is null || drop == button) return;
-            var index = Model.Projects.ToList().FindIndex(p => p.Id == (string)drop.Tag);
+            if (!dropTargets.TryGetValue(drop, out var destination)) return;
+            if (!destination.Equals(path, StringComparison.OrdinalIgnoreCase))
+            {
+                tree.Move(projectId, destination);
+                if (tree.IsFolded(destination)) tree.Toggle(destination);
+                if (Model.Destination.ProjectId == projectId) revealProject = projectId;
+                RefreshFolders();
+                return;
+            }
+            if (drop.Tag is not string other || tree.IsStarred(other) != tree.IsStarred(projectId)) return;
+            var index = Model.Projects.ToList().FindIndex(p => p.Id == other);
             if (index >= 0) Model.MoveProject(projectId, index);
         }), true);
         button.PointerCanceled += (_, _) => Reset();
@@ -528,12 +594,21 @@ public sealed partial class SidebarView
         shell.Invalidate();
     }
 
+    public bool IsStarred(Project project) => tree.IsStarred(project.Id);
+
+    public void ToggleStar(Project project)
+    {
+        tree.ToggleStar(project.Id);
+        if (Model.Destination.ProjectId == project.Id) revealProject = project.Id;
+        RefreshFolders();
+    }
+
     public async Task MoveToFolder(Project project)
     {
         var input = new TextBox
         {
-            Header = "Sidebar folder", Text = tree.Choice(project.Id),
-            PlaceholderText = "Work / Design", MaxLength = 100,
+            Header = "Category or subfolder", Text = tree.Choice(project.Id),
+            PlaceholderText = "Work / Design", MaxLength = 302,
         }.Id("sidebar-folder-name");
         var dialog = new ContentDialog
         {
@@ -544,8 +619,9 @@ public sealed partial class SidebarView
         };
         dialog.PrimaryButtonClick += (_, e) =>
         {
-            if (ProjectTree.Normalize(input.Text).Count(c => c == '/') < 3) return;
-            input.Header = "Choose up to three folder levels";
+            var parts = ProjectTree.Normalize(input.Text).Split('/');
+            if (parts.Length <= 3 && parts.All(p => p.Length <= 100)) return;
+            input.Header = "Choose up to three levels of 100 characters each";
             e.Cancel = true;
         };
         if (await shell.ShowDialog(dialog) != ContentDialogResult.Primary) return;
@@ -586,11 +662,24 @@ public sealed partial class SidebarView
         pages.Visibility = selected is not null && selected == collapsedProject ? Visibility.Collapsed : Visibility.Visible;
         treeRows.Children.Clear();
         projectRows.Clear();
+        dropTargets.Clear();
         projectImport.IsEnabled = !draft;
         projectHeading.Text = FilteringProjects ? $"Projects  {folders!.Count}/{Model.Projects.Count}" : $"Projects  {Model.Projects.Count}";
         if (FilteringProjects && folders!.Count == 0)
             treeRows.Children.Add(Ui.Caption("No matching projects", secondaryInk).Center().Margin(0, 16, 0, 0).Id("sidebar-no-projects"));
         foreach (var folder in folders!.Children) AddFolder(treeRows, folder, 0);
+        if (folders.Children.Count > 0 && (!FilteringProjects || folders.Projects.Count + folders.Starred.Count > 0))
+        {
+            var ungrouped = new Button
+            {
+                Content = Ui.Text("Uncategorized", 12, FontWeights.SemiBold, secondaryInk),
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+                IsTabStop = false, Background = Ui.Transparent, BorderBrush = Ui.Transparent,
+                Padding = new Thickness(10, 4, 0, 4),
+            }.Id("sidebar-uncategorized").Tip("Drop a project here to remove its category");
+            dropTargets[ungrouped] = "";
+            treeRows.Children.Add(ungrouped);
+        }
         AddProjects(treeRows, folders, 0);
         if (FilteringProjects) treeScroll.ChangeView(null, 0, null, true);
         HighlightProject();
@@ -621,7 +710,27 @@ public sealed partial class SidebarView
                 body.Visibility = closed ? Visibility.Collapsed : Visibility.Visible;
                 Describe();
             };
-            parent.Children.Add(header);
+            header.BorderThickness = new Thickness(1);
+            header.BorderBrush = Ui.Transparent;
+            dropTargets[header] = folder.Path;
+            if (depth == 0)
+            {
+                header.ContextFlyout = CategoryMenu(folder.Name);
+                var more = Ui.IconButton("\uE712", $"Manage {folder.Name}", () => { }, 13)
+                    .Id($"category-menu-{folder.Name}");
+                more.Width = 26;
+                more.MinWidth = 0;
+                more.Padding = new Thickness(0);
+                more.Foreground = secondaryInk;
+                more.Flyout = CategoryMenu(folder.Name);
+                parent.Children.Add(Ui.Columns("*,auto", header, more));
+                if (revealCategory == folder.Name)
+                {
+                    revealCategory = null;
+                    header.Loaded += (_, _) => header.StartBringIntoView();
+                }
+            }
+            else parent.Children.Add(header);
             parent.Children.Add(body);
             AddProjects(body, folder, depth + 1);
             foreach (var child in folder.Children) AddFolder(body, child, depth + 1);
@@ -629,17 +738,22 @@ public sealed partial class SidebarView
 
         void AddProjects(StackPanel body, ProjectTree.Folder folder, int depth)
         {
+            if (folder.Starred.Count + folder.Projects.Count == 0) return;
             var rows = new StackPanel { Margin = new Thickness(depth * 12, 0, 0, 3) };
             body.Children.Add(rows);
-            foreach (var project in folder.Projects)
+            foreach (var project in folder.DisplayProjects)
             {
                 var active = project.Id == selected;
                 var arrow = Ui.Icon(active && pages.Visibility == Visibility.Visible ? "\uE70D" : "\uE76C", 10, secondaryInk);
                 var icon = Parts.ProjectIcon(project, 15, foreground: primaryInk);
                 var count = Ui.Text("", 12, FontWeights.SemiBold, secondaryInk).Id($"sidebar-count-{project.Key}");
                 var key = Ui.Text(project.Key, 11, FontWeights.Medium, secondaryInk).Id($"sidebar-key-{project.Key}");
+                var star = IsStarred(project)
+                    ? Ui.Icon("\uE735", 12, Ui.Accent).Id($"sidebar-star-{project.Key}", "Starred")
+                    : null;
                 var button = NavItem("", project.Name, active, null,
-                    $"sidebar-project-{project.Key}", Ui.Row(6, count, key).Margin(5, 0, 0, 0), Ui.Row(5, arrow, icon));
+                    $"sidebar-project-{project.Key}", Ui.Row(6, count, key).Margin(5, 0, 0, 0), Ui.Row(5, arrow, icon, star));
+                if (star is not null) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{project.Name}, starred");
                 var more = Ui.IconButton("\uE712", $"Manage {project.Name}", () => { }, 13)
                     .Id(active ? "sidebar-project-menu" : $"sidebar-project-menu-{project.Key}");
                 more.Width = 26;
@@ -669,7 +783,7 @@ public sealed partial class SidebarView
                 button.BorderThickness = new Thickness(1);
                 button.BorderBrush = Ui.Transparent;
                 button.ContextFlyout = Parts.ProjectMenu(shell, project);
-                if (!FilteringProjects) EnableProjectDrag(rows, button, project.Id);
+                if (!FilteringProjects) EnableProjectDrag(button, project.Id, folder.Path);
                 if (active)
                 {
                     headerAnchors[project.Id] = row;

@@ -71,6 +71,7 @@ public sealed class MainWindow : Window
     private readonly RectangleGeometry inspectorClip = new();
     private readonly SpringAnimation inspectorMotion = new();
     private readonly TranslateTransform inspectorPosition = new();
+    internal ProjectChat Chat { get; }
     private TaskPanel? taskPanel;
     private TaskPanel EnsureTaskPanel()
     {
@@ -134,6 +135,8 @@ public sealed class MainWindow : Window
     public MainWindow(AppModel model, Launch launch)
     {
         Model = model;
+        Chat = new ProjectChat(model.Store, (agent, path) =>
+            new SubscriptionAgent(agent, path, agent == ChatAgent.Codex ? ProjectChatView.PackagedCodex() : null));
         Launch = launch;
         preferredInspectorWidth = Settings.Double(SettingKey.InspectorWidth);
         Title = "OpenBoard";
@@ -185,6 +188,7 @@ public sealed class MainWindow : Window
         Closed += (_, _) =>
         {
             IsClosing = true;
+            Chat.Shutdown();
             SaveBounds();
             poll.Stop();
             backups.Stop();

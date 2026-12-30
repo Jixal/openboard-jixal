@@ -11,13 +11,14 @@ OpenBoard repository.
 What the bucket holds, under the folder setting (`openboard/`). Each device writes only its own
 objects, so two devices never write the same one and nothing needs a lock:
 
-    devices/<device>.json                       name, last seen (not encrypted, no board data)
+    devices/<device>.json                       encrypted name and last seen
     base/<device>.jsonl.enc                     what the device had when it joined (sent again when
                                                 the folder lost it, or the device moved here)
     changes/<device>/<first>-<last>.jsonl.enc   its change lines, seq <first> to <last>
 
 Every .enc object is compressed and encrypted on this device before upload.
 """
+import base64
 import datetime
 import hashlib
 import hmac
@@ -126,11 +127,23 @@ def encode(text, safe="/"):
     return urllib.parse.quote(text, safe=safe + "~")
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never forward a signed request to a different endpoint or downgrade to HTTP."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise Stop("The bucket redirected the request. Set its exact HTTPS endpoint.", "endpoint")
+
+
 class Bucket:
     def __init__(self, settings):
-        endpoint = urllib.parse.urlsplit(settings["endpoint"].strip().rstrip("/"))
-        if endpoint.scheme not in ("http", "https") or not endpoint.netloc:
-            raise Stop("The endpoint should look like https://<account>.r2.cloudflarestorage.com.", "endpoint")
+        try:
+            endpoint = urllib.parse.urlsplit(settings["endpoint"].strip().rstrip("/"))
+            if (endpoint.scheme != "https" or not endpoint.hostname or endpoint.username is not None
+                    or endpoint.query or endpoint.fragment or endpoint.port == 0):
+                raise ValueError
+        except ValueError:
+            raise Stop("Use an HTTPS endpoint without credentials, query or fragment.", "endpoint")
+        self.opener = urllib.request.build_opener(NoRedirect())
         self.scheme, self.host, self.base = endpoint.scheme, endpoint.netloc, endpoint.path
         self.name = settings["bucket"].strip()
         self.region = (settings.get("region") or "auto").strip()
@@ -152,7 +165,7 @@ class Bucket:
         url = "{}://{}{}{}".format(self.scheme, self.host, path, "?" + query_text if query_text else "")
         request = urllib.request.Request(url, data=body if method == "PUT" else None, method=method, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=30) as answer:
+            with self.opener.open(request, timeout=30) as answer:
                 return answer.read()
         except urllib.error.HTTPError as error:
             if method in ("GET", "DELETE") and error.code == 404 and key:
@@ -429,16 +442,25 @@ class Sync:
 
     def announce(self, device):
         record = {"device": device, "name": self.name, "last_seen": int(time.time() * 1000)}
-        self.bucket.put(self.prefix + "devices/{}.json".format(device), json.dumps(record).encode())
+        # Replace the old cleartext object in place, so upgrades leave no separate stale entry.
+        name = "devices/{}.json".format(device)
+        sealed = seal(self.keys, name, json.dumps(record).encode())
+        self.bucket.put(self.prefix + name, json.dumps({"sealed": base64.b64encode(sealed).decode()}).encode())
 
     def names(self, devices):
         """The names devices gave themselves, in order; the start of an id for one that didn't."""
         names = []
         for device in devices:
-            raw = self.bucket.get(self.prefix + "devices/{}.json".format(device))
+            name = "devices/{}.json".format(device)
+            raw = self.bucket.get(self.prefix + name)
             try:
-                names.append(json.loads(raw)["name"])
-            except (TypeError, ValueError, KeyError):
+                sealed = base64.b64decode(json.loads(raw)["sealed"], validate=True)
+                record = json.loads(unseal(self.keys, name, sealed))
+                if record["device"] != device or not isinstance(record["name"], str):
+                    raise ValueError
+                names.append(record["name"])
+            except (TypeError, ValueError, KeyError, Unreadable):
+                # Older clients, missing records and a wrong passphrase still allow sync diagnostics.
                 names.append("device " + device[:6])
         return names
 

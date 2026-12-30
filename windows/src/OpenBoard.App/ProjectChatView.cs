@@ -45,9 +45,7 @@ internal sealed class ProjectChatView
     public ProjectChatView(MainWindow shell)
     {
         this.shell = shell;
-        chat = new ProjectChat(shell.Model.Store, (agent, path) =>
-            new SubscriptionAgent(agent, path, agent == ChatAgent.Codex ? PackagedCodex() : null));
-        shell.Closed += (_, _) => chat.Shutdown();
+        chat = shell.Chat;
         chat.ThreadLinked += RefreshLinks;
         chat.Changed += id =>
         {
@@ -122,7 +120,7 @@ internal sealed class ProjectChatView
         catch (Exception ex) { shell.Model.ErrorMessage = ex.Message; }
     }
 
-    private static string? PackagedCodex()
+    internal static string? PackagedCodex()
     {
         try
         {

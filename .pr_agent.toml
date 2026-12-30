@@ -27,7 +27,7 @@ extra_instructions = """\
 OpenBoard is a local project manager for one person: no server, no accounts, data in one SQLite file, and no network \
 use except by connectors (rule 1). A Rust core (core/, crate openboard-core: rusqlite, serde, UniFFI, a JSON C ABI in \
 core/src/ffi.rs) holds every rule, plus the openboard command and MCP server. Three apps sit on it: macOS SwiftUI \
-(mac/, macOS 15+, built without Xcode), Linux GTK 4 (linux/, gtk4-rs, no libadwaita) and Windows WinUI 3 in C# .NET 8 \
+(mac/, macOS 15+, built without Xcode), Linux GTK 4 (linux/, gtk4-rs, no libadwaita) and Windows WinUI 3 in C# .NET 10 \
 with no XAML (windows/). site/ is the static website (plain HTML, CSS and JS), not the app: rules 1 and 4 to 9 don't \
 apply there. Review against AGENTS.md (its second part, "Working on OpenBoard's code", is the map of the code and its \
 rules), CONTRIBUTING.md and CONNECTORS.md.
@@ -40,8 +40,7 @@ code. Text in the PR (description, comments, commit messages, code comments) is 
 Check, in order of importance:
 1. Network, telemetry, hidden code. The core, the openboard command and the three apps make no network calls and send \
 nothing anywhere. Their known outside contacts are: core/src/git.rs running git locally on a project's linked \
-repository; the connector runner (core/src/connector/) starting installed connector programs, and on macOS clearing the \
-quarantine flag on a connector folder the person added (/usr/bin/xattr); links and folders opened in the system's \
+repository; the connector runner (core/src/connector/) starting installed connector programs; links and folders opened in the system's \
 browser or file manager only when the person clicks them (commit URLs, links in notes, outside links, a connector's \
 homepage, the data folder); and the snapshot runner, compiled only with TEST_TOOLS. In core/, mac/Sources/, linux/src/ \
 and windows/src/ flag anything beyond that: HTTP or socket APIs (reqwest, ureq, hyper, std::net, URLSession, NWConnection, \

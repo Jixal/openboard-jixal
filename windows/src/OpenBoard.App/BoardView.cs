@@ -433,7 +433,7 @@ public sealed class BoardView
         {
             sb.Append(task.Id).Append(':').Append(task.Title).Append(':').Append(task.Kind).Append(':')
                 .Append(task.Priority).Append(':').Append(task.DueDate).Append(':').Append(task.ModuleId).Append(':')
-                .Append(task.Agent).Append(':').Append(task.AgentSession).Append(':').Append(Model.IsBlocked(task.Id)).Append(':');
+                .Append(task.Agent).Append(':').Append(task.AgentSession).Append(':').Append(Model.NeedsInput(task)).Append(Model.IsBlocked(task.Id)).Append(':');
             foreach (var labelId in task.LabelIds) sb.Append(labelId).Append(',');
             sb.Append(';');
         }
@@ -1193,9 +1193,10 @@ public sealed class BoardView
             }
             column.Children.Add(title);
         }
-        if (isBlocked || showsDue || showsLabels || showsModule || task.AgentSession.Holds())
+        if (Model.NeedsInput(task) || isBlocked || showsDue || showsLabels || showsModule || task.AgentSession.Holds())
         {
             var chips = new FlowPanel { Spacing = 4 };
+            if (Model.NeedsInput(task)) chips.Children.Add(Parts.Chip(null, "Needs input", Ui.Critical));
             if (isBlocked) chips.Children.Add(Parts.BlockedChip());
             if (showsLabels)
             {

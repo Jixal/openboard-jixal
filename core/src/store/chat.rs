@@ -7,13 +7,54 @@ impl ProjectStore {
     pub(crate) fn project_chat(&self, project: String) -> Result<Vec<Value>, CoreError> {
         let conn = self.connection();
         let mut query = conn.prepare(
-            "SELECT c.seq,c.task_id,t.number,c.agent,c.prompt,c.started,c.outcome,c.reply,c.codex_thread_id
+            "SELECT c.seq,c.task_id,t.number,c.agent,c.prompt,c.started,c.outcome,c.reply,c.codex_thread_id,c.finished
              FROM project_chat c JOIN task t ON t.id=c.task_id
-             WHERE t.project_id=?1 AND t.archived_at IS NULL ORDER BY c.seq DESC LIMIT 100",
+             WHERE t.project_id=?1 AND t.archived_at IS NULL AND c.agent != 'user' ORDER BY c.seq DESC LIMIT 100",
         )?;
         let mut rows = query.query_map([project], chat_turn)?.collect::<Result<Vec<_>, _>>()?;
         rows.reverse();
         Ok(rows)
+    }
+
+    pub(crate) fn discussion(&self, id: String) -> Result<Vec<Value>, CoreError> {
+        let conn = self.connection();
+        let mut query = conn.prepare(
+            "SELECT c.seq,c.task_id,t.number,c.agent,c.prompt,c.started,c.outcome,c.reply,c.codex_thread_id,c.finished
+             FROM project_chat c JOIN task t ON t.id=c.task_id WHERE c.task_id=?1 ORDER BY c.seq",
+        )?;
+        Ok(query.query_map([id], chat_turn)?.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    pub(crate) fn add_comment(&self, id: String, kind: String, message: String) -> Result<(), CoreError> {
+        let message = required_text(&message, "Comment")?;
+        if !matches!(kind.as_str(), "comment" | "approved" | "changes") || message.len() > 64_000 {
+            return Err(CoreError::invalid("Choose a review action and a shorter comment."));
+        }
+        let mut conn = self.connection();
+        let tx = db::write(&mut conn)?;
+        let task = db::task(&tx, &id)?;
+        if task.archived_at.is_some() || db::project(&tx, &task.project_id)?.archived {
+            return Err(CoreError::invalid("Restore the task and project before commenting."));
+        }
+        tx.execute(
+            "INSERT INTO project_chat(task_id,agent,prompt,started,outcome,discussion)
+             VALUES (?1,'user',?2,?3,?4,1)",
+            params![id, message, db::now_millis(), kind],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub(crate) fn input_needed(&self, project: Option<String>) -> Result<Vec<String>, CoreError> {
+        let conn = self.connection();
+        let mut query = conn.prepare(
+            "SELECT t.id FROM task t JOIN project_chat c ON c.seq=(
+                SELECT max(seq) FROM project_chat WHERE task_id=t.id)
+             WHERE (?1 IS NULL OR t.project_id=?1) AND t.archived_at IS NULL
+             AND c.agent='codex' AND c.outcome='replied'
+             AND (instr(c.reply,'[NEEDS INPUT]')>0 OR substr(rtrim(c.reply),-1)='?')",
+        )?;
+        Ok(query.query_map([project], |r| r.get(0))?.collect::<Result<Vec<_>, _>>()?)
     }
 
     /// Link the CLI's thread.started event immediately, even if the turn is later cancelled.
@@ -35,6 +76,7 @@ impl ProjectStore {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn start_chat(
         &self,
         project: String,
@@ -43,6 +85,7 @@ impl ProjectStore {
         prompt: String,
         claim: String,
         continue_seq: Option<i64>,
+        discussion: bool,
     ) -> Result<Value, CoreError> {
         let prompt = required_text(&prompt, "Message")?;
         let claim = normalize_claim_key(&claim)?;
@@ -90,13 +133,15 @@ impl ProjectStore {
             insert_task(&tx, lane, title, true, "chat")?
         };
         let task = claim_task_in(&tx, &task.id, agent.clone(), Some(claim), false, "chat")?;
-        append_chat_note(&tx, &task, "Request", &prompt, "chat")?;
+        if !discussion {
+            append_chat_note(&tx, &task, "Request", &prompt, "chat")?;
+        }
         tx.execute(
-            "INSERT INTO project_chat(task_id,agent,prompt,started,codex_thread_id) VALUES (?1,?2,?3,?4,?5)",
-            params![task.id, agent, prompt, db::now_millis(), thread_id],
+            "INSERT INTO project_chat(task_id,agent,prompt,started,codex_thread_id,discussion) VALUES (?1,?2,?3,?4,?5,?6)",
+            params![task.id, agent, prompt, db::now_millis(), thread_id, discussion],
         )?;
         let turn = tx.query_row(
-            "SELECT seq,task_id,?1,agent,prompt,started,outcome,reply,codex_thread_id FROM project_chat WHERE seq=last_insert_rowid()",
+            "SELECT seq,task_id,?1,agent,prompt,started,outcome,reply,codex_thread_id,finished FROM project_chat WHERE seq=last_insert_rowid()",
             [task.number],
             chat_turn,
         )?;
@@ -110,17 +155,23 @@ impl ProjectStore {
         }
         let mut conn = self.connection();
         let tx = db::write(&mut conn)?;
-        let (id, agent): (String, String) =
-            tx.query_row("SELECT task_id,agent FROM project_chat WHERE seq=?1 AND outcome='running'", [seq], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })?;
+        let (id, agent, discussion): (String, String, bool) = tx.query_row(
+            "SELECT task_id,agent,discussion FROM project_chat WHERE seq=?1 AND outcome='running'",
+            [seq],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )?;
         let task = db::task(&tx, &id)?;
         // Never release or overwrite work another session took over mid-run.
         if task.agent == agent && task.agent_session.holds() && task.agent_claim == claim {
-            append_chat_note(&tx, &task, &format!("{agent} · {outcome}"), &reply, &agent)?;
+            if !discussion {
+                append_chat_note(&tx, &task, &format!("{agent} · {outcome}"), &reply, &agent)?;
+            }
             set_agent(&tx, &task, &agent, AgentSession::Idle, "", "chat")?;
         }
-        tx.execute("UPDATE project_chat SET outcome=?1,reply=?2 WHERE seq=?3", params![outcome, reply, seq])?;
+        tx.execute(
+            "UPDATE project_chat SET outcome=?1,reply=?2,finished=?4 WHERE seq=?3",
+            params![outcome, reply, seq, db::now_millis()],
+        )?;
         tx.commit()?;
         Ok(())
     }
@@ -147,5 +198,5 @@ fn chat_turn(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
         "number":row.get::<_,i64>(2)?, "agent":row.get::<_,String>(3)?,
         "prompt":row.get::<_,String>(4)?, "started":row.get::<_,i64>(5)?,
         "outcome":row.get::<_,String>(6)?, "reply":row.get::<_,String>(7)?,
-        "codex_thread_id":row.get::<_,Option<String>>(8)?}))
+        "finished":row.get::<_,Option<i64>>(9)?, "codex_thread_id":row.get::<_,Option<String>>(8)?}))
 }

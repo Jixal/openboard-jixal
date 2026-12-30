@@ -1,9 +1,9 @@
 @echo off
 setlocal
 where py >nul 2>&1
-if %ERRORLEVEL%==0 (
-  py -3 "%~dp0inbox" %*
-  exit /b %ERRORLEVEL%
-)
-python "%~dp0inbox" %*
+if errorlevel 1 goto fallback
+py -3 -X utf8 "%~dp0inbox" %*
+exit /b %ERRORLEVEL%
+:fallback
+python -X utf8 "%~dp0inbox" %*
 exit /b %ERRORLEVEL%

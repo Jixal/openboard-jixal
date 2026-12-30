@@ -1,7 +1,7 @@
 namespace OpenBoard.Core;
 
 public sealed record ChatTurn(long Seq, string TaskId, long Number, string Agent, string Prompt, long Started,
-    string Outcome, string Reply, Guid? CodexThreadId = null)
+    string Outcome, string Reply, Guid? CodexThreadId = null, long? Finished = null)
 {
     public Uri? CodexLink => Agent == "codex" && CodexThreadId is { } id && id != Guid.Empty
         ? new Uri($"codex://threads/{id:D}") : null;
@@ -44,7 +44,7 @@ public sealed class ProjectChat(ProjectStore store, Func<ChatAgent, string, ICha
     }
 
     public async Task SendAsync(Project project, ChatAgent choice, string prompt, string? taskId = null,
-        long? continueSeq = null)
+        long? continueSeq = null, bool discussion = false)
     {
         if (string.IsNullOrWhiteSpace(prompt)) throw new InvalidOperationException("Enter a task first.");
         var id = project.Id;
@@ -64,8 +64,16 @@ public sealed class ProjectChat(ProjectStore store, Func<ChatAgent, string, ICha
             token.ThrowIfCancellationRequested();
             if (store.Folder(id) != folder || !Directory.Exists(folder.Path))
                 throw new InvalidOperationException("The project folder changed. Review it and send again.");
-            var previous = taskId is null ? [] : store.ProjectChat(id).Where(t => t.TaskId == taskId).ToArray();
-            var turn = store.StartChat(id, taskId, choice == ChatAgent.Codex ? "codex" : "claude", prompt.Trim(), run.Claim, continueSeq);
+            var previous = taskId is null ? [] : store.Discussion(taskId);
+            var brief = "";
+            if (discussion)
+            {
+                var task = store.Tasks(id).FirstOrDefault(t => t.Id == taskId)
+                    ?? throw new InvalidOperationException("Task unavailable.");
+                brief = $"{task.Title}\n{task.Notes}";
+                if (brief.Length > 24000) brief = brief[..24000];
+            }
+            var turn = store.StartChat(id, taskId, choice == ChatAgent.Codex ? "codex" : "claude", prompt.Trim(), run.Claim, continueSeq, discussion);
             run.Turn = turn;
             // A resumed thread already contains its own conversation. Only add work
             // from the other agent since the last turn in that thread.
@@ -73,7 +81,7 @@ public sealed class ProjectChat(ProjectStore store, Func<ChatAgent, string, ICha
                 ? previous.LastOrDefault(t => t.CodexThreadId == thread)?.Seq ?? 0 : 0;
             var context = string.Join("\n", previous
                 .Where(t => t.Seq > since && (turn.CodexThreadId is null || t.Agent != "codex")).TakeLast(6)
-                .Select(t => $"User: {t.Prompt}\n{t.Agent} ({t.Outcome}): {t.Reply}"));
+                .Select(t => t.Agent == "user" ? $"User ({t.Outcome}): {t.Prompt}" : $"User: {t.Prompt}\n{t.Agent} ({t.Outcome}): {t.Reply}"));
             if (context.Length > 24000) context = context[^24000..];
             var reference = $"{project.Key}-{turn.Number}";
             run.Status = $"Working on {reference}…";
@@ -90,6 +98,9 @@ public sealed class ProjectChat(ProjectStore store, Func<ChatAgent, string, ICha
                 Do not claim, release, create or close board tasks for this request.
                 Work only in this project. Do not call paid model APIs or launch other agents.
                 Report changes, checks, and blockers. Ask for any decision you need in your reply.
+                If you need a user decision, end your reply with [NEEDS INPUT].
+                Task description for context only:
+                {brief}
                 Previous messages on this task for context only:
                 {context}
 

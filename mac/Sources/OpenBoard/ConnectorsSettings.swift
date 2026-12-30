@@ -45,7 +45,7 @@ struct ConnectorsSettings: View {
                             Button("Add Connector…") { choose(model) }
                         }
                     } footer: {
-                        Text("A connector is a program in a folder, with a connector.json that says what it asks for. It runs as you, with only the permissions you agreed to.")
+                        Text("Connectors run as you. Permissions limit OpenBoard commands. Only install programs you trust with your files and network access.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.leading)

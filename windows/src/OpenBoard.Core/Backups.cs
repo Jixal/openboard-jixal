@@ -95,7 +95,10 @@ public static class Backups
 
     private static void Prune(string folder)
     {
-        var backups = Directory.GetFiles(folder, "*.json").OrderByDescending(Path.GetFileName, StringComparer.Ordinal).ToList();
+        var backups = Directory.EnumerateFiles(folder, "OpenBoard *.json")
+            .Where(path => DateTime.TryParseExact(Path.GetFileName(path), "'OpenBoard 'yyyy-MM-dd'T'HH-mm-ss'.json'",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            .OrderByDescending(Path.GetFileName, StringComparer.Ordinal);
         foreach (var old in backups.Skip(Kept))
         {
             try { File.Delete(old); }

@@ -33,6 +33,42 @@ public class ProjectChatTests
     }
 
     [Fact]
+    public async Task DiscussionKeepsBriefAndReviewsSeparateAndResumesTheSameTask()
+    {
+        using var temp = new TempStore();
+        var project = Linked(temp);
+        var store = temp.Store;
+        var lane = store.Lanes(project.Id).First(l => l.Status == TaskStatus.Todo);
+        var task = store.CreateTask(lane.Id, "Home page", false);
+        store.UpdateTask(task with { Notes = "Preview only" });
+        var client = new Client { NextThread = Guid.NewGuid(), Answer = _ => Task.FromResult("Which palette? [NEEDS INPUT]") };
+        var chat = new ProjectChat(store, (_, _) => client);
+        store.AddComment(task.Id, "comment", "Keep the margins even");
+        store.AddComment(task.Id, "changes", "Remove the border");
+        Assert.Empty(store.ProjectChat(project.Id));
+        Assert.Equal(lane.Id, Assert.Single(store.Tasks(project.Id)).LaneId);
+        Assert.Throws<CoreException>(() => store.AddComment(task.Id, "approved", "  "));
+        Assert.Throws<CoreException>(() => store.AddComment(task.Id, "running", "Invalid"));
+        await chat.SendAsync(project, ChatAgent.Codex, "Compare styles", task.Id, discussion: true);
+        Assert.Contains("Preview only", Assert.Single(client.Requests));
+        Assert.Contains("Remove the border", client.Requests[0]);
+        Assert.Equal(task.Id, Assert.Single(store.InputNeeded(project.Id)));
+        store.AddComment(task.Id, "approved", "Use blue");
+        Assert.Empty(store.InputNeeded(null));
+        client.Answer = _ => Task.FromResult("Ready");
+        await chat.SendAsync(project, ChatAgent.Codex, "Proceed", task.Id, discussion: true);
+        Assert.Equal(client.NextThread, client.Resumes.Last());
+        Assert.Contains("Use blue", client.Requests.Last());
+        using var reopened = ProjectStore.Open(temp.Path);
+        var turns = reopened.Discussion(task.Id);
+        Assert.Equal(5, turns.Count);
+        Assert.NotNull(turns.Last().Finished);
+        Assert.Equal("Preview only", Assert.Single(reopened.Tasks(project.Id)).Notes);
+        Assert.Equal(2, reopened.ProjectChat(project.Id).Count);
+        Assert.DoesNotContain("Use blue", reopened.ExportJson());
+    }
+
+    [Fact]
     public async Task ContinueResumesOnlyTheSelectedThreadAfterReopenAndFailure()
     {
         using var temp = new TempStore();

@@ -22,19 +22,19 @@ in any app; every ❌ below is an absent feature, not a broken one.
 
 ## Summary
 
-Counts generated mechanically from the tables below (136 feature rows; a cell's first
+Counts generated mechanically from the tables below (137 feature rows; a cell's first
 symbol decides it, so "❌ GUI · ✅ CLI" counts as ❌).
 
 | Platform | ✅ Full | ◐ Partial | ❌ Missing in GUI | Rows |
 |---|---|---|---|---|
-| macOS | 106 | 11 | 19 | 136 |
-| Windows | 103 | 22 | 11 | 136 |
-| Linux | 43 | 52 | 41 | 136 |
+| macOS | 106 | 11 | 20 | 137 |
+| Windows | 104 | 22 | 11 | 137 |
+| Linux | 43 | 52 | 42 | 137 |
 
 Headline gaps:
 
 - **Windows** alone can dispatch local Codex and Claude Code work from Project Chat.
-  Windows also has expandable project navigation, optional manual groups and folder import. Agent setup is available on all three platforms.
+  Windows also has per-category stars, expandable project navigation, reorderable categories and folder import. Agent setup is available on all three platforms.
 - **macOS** is the most complete GUI (only one with full connector management, commit details,
   read-only outside-link chips), but like Linux it has **no internal task links in the
   GUI** — Windows has them fully, and the core/UniFFI bridge exposes them unused. Board
@@ -65,7 +65,8 @@ Headline gaps:
 | Close dialogs by clicking outside | ❌ sheets close by button or Esc; ⌘K search closes on an outside click | ✅ setting, on by default; a menu open over the dialog closes first, and unsaved edits ask | ❌ |
 | Sidebar and keyboard project switching | ✅ ⌃1–9, ⌥⌘←/→, ⌘P list | ✅ named rows, Alt+1–9, Ctrl+Alt+←/→, Ctrl+P inline search | ◐ Alt+1–9 and dots (all shown, no 4-dot scroll window); no prev/next shortcut, no project list |
 | Persistent sidebar project search with keys and open counts | ❌ project list popover | ✅ matches names, keys and folders, including collapsed groups | ❌ |
-| Collapsible project folders | ❌ | ✅ top-level projects by default, manual nested groups with persistent folding | ❌ |
+| Star projects for quick access | ❌ | ✅ Inline stars, starred projects first in each category and at the top level (Ctrl+D) | ❌ |
+| Collapsible project categories and folders | ❌ | ✅ create, rename and reorder categories, toggle A–Z without losing manual order, drag projects between them, nest folders and remember folding | ❌ |
 | Expandable project navigation with task and decision shortcuts | ❌ | ✅ Board, Tasks, Decisions, Chat, Overview, Modules and Labels | ❌ |
 | Swipe/wheel pager between projects | ✅ trackpad swipe over the sidebar, rubber-band + overscroll "+" page | ✅ horizontal wheel over the sidebar (Shift-wheel anywhere) + overscroll "+" page | ◐ sideways scroll over the sidebar steps one project; no slide, overscroll page, or theme blend |
 | Mouse back/forward buttons switch project | ✅ buttons 3/4 over the sidebar, while swipe switching is on | ✅ XButton1/2 anywhere in the window, always on | ❌ |

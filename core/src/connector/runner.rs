@@ -100,6 +100,7 @@ impl Connectors {
         mut on_line: impl FnMut(&Value),
     ) -> Result<Outcome, CoreError> {
         let installed = self.get(id)?;
+        installed.check_grant(id)?;
         let manifest = &installed.manifest;
         match call {
             Call::Check if !manifest.check => {
@@ -143,6 +144,41 @@ impl Connectors {
 
         let started_at = crate::db::now_millis();
         let mut command = Command::new(&program);
+        // Only inherit runtime essentials. In particular, never pass shell/API credentials by default.
+        command.env_clear();
+        for name in [
+            "PATH",
+            "HOME",
+            "USERPROFILE",
+            "APPDATA",
+            "LOCALAPPDATA",
+            "SYSTEMROOT",
+            "WINDIR",
+            "COMSPEC",
+            "PATHEXT",
+            "SYSTEMDRIVE",
+            "PROGRAMFILES",
+            "PROGRAMFILES(X86)",
+            "PROGRAMDATA",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "LANG",
+            "LC_ALL",
+            "LC_CTYPE",
+            "TZ",
+            "SSL_CERT_FILE",
+            "SSL_CERT_DIR",
+            "XDG_DATA_HOME",
+            "XDG_CONFIG_HOME",
+            "XDG_RUNTIME_DIR",
+            "OPENBOARD_CONNECTORS",
+            "OPENBOARD_SECRETS",
+        ] {
+            if let Some(value) = std::env::var_os(name) {
+                command.env(name, value);
+            }
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -202,11 +238,13 @@ impl Connectors {
         loop {
             match lines.recv_timeout(Duration::from_millis(50)) {
                 Ok((true, line)) => match serde_json::from_str::<Value>(&line) {
-                    Ok(message @ Value::Object(_)) => {
+                    Ok(mut message @ Value::Object(_)) => {
+                        // Clean decoded strings before callbacks, last-run storage and CLI output.
+                        log.redact(&mut message);
                         read_message(&message, &mut outcome);
                         on_line(&message);
                         if message.get("error").is_some() {
-                            log.line(&line);
+                            log.line(&message.to_string());
                         }
                     }
                     _ => log.line(&line),
@@ -319,13 +357,35 @@ impl Log {
         let path = folder.join(OURS).join("log.txt");
         std::fs::create_dir_all(folder.join(OURS))?;
         let file = std::fs::OpenOptions::new().create(true).append(true).open(&path)?;
-        // Short values would mask ordinary words; secrets are longer than that.
-        let secrets = secrets.into_iter().filter(|secret| secret.len() >= 4).collect();
+        // A connector may echo settings as plain text or serialized JSON. Mask longer matches first.
+        let mut secrets: Vec<_> = secrets.into_iter().filter(|s| !s.is_empty()).collect();
+        let mut patterns = Vec::new();
+        for secret in &secrets {
+            let quoted = Value::String(secret.clone()).to_string();
+            patterns.push(quoted[1..quoted.len() - 1].to_owned());
+            patterns.extend(secret.lines().filter(|s| !s.is_empty()).map(str::to_owned));
+        }
+        secrets.extend(patterns);
+        secrets.sort_by_key(|s| (std::cmp::Reverse(s.len()), s.clone()));
+        secrets.dedup();
         Ok(Log { path, file, secrets })
     }
 
+    fn mask(&self, text: &str) -> String {
+        self.secrets.iter().fold(text.to_owned(), |s, secret| s.replace(secret, "••••"))
+    }
+
+    fn redact(&self, value: &mut Value) {
+        match value {
+            Value::String(text) => *text = self.mask(text),
+            Value::Array(values) => values.iter_mut().for_each(|v| self.redact(v)),
+            Value::Object(map) => map.values_mut().for_each(|v| self.redact(v)),
+            _ => {}
+        }
+    }
+
     fn line(&mut self, line: &str) {
-        let masked = self.secrets.iter().fold(line.to_string(), |line, secret| line.replace(secret.as_str(), "••••"));
+        let masked = self.mask(line);
         let _ = writeln!(self.file, "{masked}");
     }
 
@@ -369,6 +429,32 @@ pub fn helper_path() -> PathBuf {
     }
     let beside_app = exe.parent().and_then(Path::parent).map(|contents| contents.join("Helpers").join(name));
     beside_app.filter(|path| path.exists()).unwrap_or(exe)
+}
+
+#[test]
+fn structured_messages_and_logs_hide_secrets_before_storage() {
+    let dir = std::env::temp_dir().join(format!("openboard-log-{}", uuid::Uuid::new_v4()));
+    let mut log = Log::open(&dir, vec!["ab".into(), "abc123".into(), "quo\"te".into(), "two\nlines".into()]).unwrap();
+    let mut msg = serde_json::json!({
+        "status": "token abc123", "error": "quo\"te", "setting": "ab",
+        "question": {"title": "two\nlines", "choices": [{"label": "abc123", "action": "go"}]},
+        "options": [{"value": "abc123"}], "progress": 0.5
+    });
+    log.line(&msg.to_string());
+    log.redact(&mut msg);
+    let mut result = Outcome::default();
+    read_message(&msg, &mut result);
+    assert_eq!(result.status, "token ••••");
+    assert_eq!(result.error, "••••");
+    assert_eq!(result.setting, "••••");
+    assert_eq!(result.question.unwrap().choices[0].label, "••••");
+    assert_eq!(result.answer.unwrap()["options"][0]["value"], "••••");
+    assert_eq!(result.progress, Some(0.5));
+    let path = log.path.clone();
+    log.finish().unwrap();
+    let text = std::fs::read_to_string(path).unwrap();
+    assert!(!text.contains("c123") && !text.contains("quo") && !text.contains("lines"));
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[cfg(all(test, unix))]

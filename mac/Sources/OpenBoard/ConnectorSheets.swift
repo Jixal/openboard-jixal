@@ -40,7 +40,7 @@ struct AddConnectorSheet: View {
                     }
                 }
             }
-            Text("It runs as a program on this Mac, as you. Add connectors only from people you trust.")
+            Text("This program runs as you and can access your files and network. The permissions above only limit OpenBoard commands. Continue only if you trust the program.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             HStack {

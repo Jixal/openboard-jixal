@@ -163,7 +163,10 @@ public static class Parts
     private static MenuFlyout BuildProjectMenu(MainWindow shell, Project project)
     {
         var model = shell.Model;
+        var starred = shell.Sidebar.IsStarred(project);
         return Ui.Menu(
+            Ui.Item(starred ? "Unstar Project" : "Star Project", () => shell.Sidebar.ToggleStar(project),
+                starred ? "\uE735" : "\uE734", "project-menu-star"),
             Ui.Item("Change Icon…", () => model.ChangeIcon(project), "", "project-menu-icon"),
             Ui.Item("Rename", () => model.BeginRename(project), "", "project-menu-rename"),
             Ui.Item("Edit Theme…", () => model.EditTheme(project), "", "project-menu-theme"),

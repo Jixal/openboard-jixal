@@ -143,6 +143,7 @@ fn running_connector(store_path: &str) -> Result<Option<crate::connector::Manife
     let installed = crate::connector::Connectors::for_store(store_path).get(&id).map_err(|_| {
         crate::CoreError::InvalidInput { message: format!("OPENBOARD_CONNECTOR names '{id}', which isn't installed.") }
     })?;
+    installed.check_grant(&id)?;
     Ok(Some(installed.manifest))
 }
 

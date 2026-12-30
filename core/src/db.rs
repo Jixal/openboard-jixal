@@ -41,7 +41,13 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
     add_agent_setup,
     add_project_chat,
     add_chat_thread,
+    add_discussion_fields,
 ];
+
+fn add_discussion_fields(conn: &Connection) -> Result<(), CoreError> {
+    add_column(conn, "project_chat", "finished", "INTEGER")?;
+    add_column(conn, "project_chat", "discussion", "INTEGER NOT NULL DEFAULT 0")
+}
 
 fn add_chat_thread(conn: &Connection) -> Result<(), CoreError> {
     add_column(conn, "project_chat", "codex_thread_id", "TEXT")

@@ -101,7 +101,7 @@ pub fn run(store: &Arc<ProjectStore>, store_path: &str, args: &[String]) -> Resu
                     "author": proposal.manifest.author, "homepage": proposal.manifest.homepage,
                     "permissions": permissions });
                 return Err(CoreError::invalid(format!(
-                    "{}\n{} runs a program as you. Check what it asks for, then run `openboard connector add {} --yes`.",
+                    "{}\n{} runs with your account’s file and network access. Permissions only limit OpenBoard commands. If you trust this code, run `openboard connector add {} --yes`.",
                     serde_json::to_string_pretty(&asked).unwrap_or_default(),
                     proposal.manifest.name,
                     folder.display()
