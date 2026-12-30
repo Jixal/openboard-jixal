@@ -363,6 +363,8 @@ public static class SettingTitles
     {
         AccentChoice.System => null,
         AccentChoice.Amber => LaneColors.Amber,
+        // Lighter than the orange of labels and priorities, which is too deep as the fill of a button.
+        AccentChoice.Orange => "#FF8A3D",
         AccentChoice.Graphite => "#69797E",
         _ => Palette.Hex(SettingsRaw(value)),
     };

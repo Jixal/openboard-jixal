@@ -280,6 +280,7 @@ public class BasicsTests
         Assert.Equal(AccentChoice.Amber, settings.Choice(SettingKey.Accent, AccentChoice.System));
         Assert.Equal(ThemeTint.Off, settings.Choice(SettingKey.ThemeTint, ThemeTint.Window));
         Assert.Equal("#FFBF66", AccentChoice.Amber.Hex());
+        Assert.Equal("#FF8A3D", AccentChoice.Orange.Hex());
         Assert.Null(AccentChoice.System.Hex());
         settings.Set(SettingKey.Accent, AccentChoice.System);
         Assert.Equal(AccentChoice.System, settings.Choice(SettingKey.Accent, AccentChoice.Amber));

@@ -101,7 +101,7 @@ public static class Ui
             accentBrush = new(value);
             // Amber is too light to read or to mark an edge on cream, so light mode writes in teal instead.
             accentTextDark = new(IsBrandAccent ? value : Lighten(value, 0.45));
-            accentTextLight = new(IsBrandAccent ? Hex(Brand.DeepTeal) : Darken(value, 0.2));
+            accentTextLight = new(IsBrandAccent ? Hex(Brand.DeepTeal) : ReadableOnLight(value));
             onAccentColor = IsBrandAccent ? Hex(Brand.Charcoal) : ContrastInk(value);
             onAccentBrush = new(onAccentColor);
         }
@@ -179,6 +179,15 @@ public static class Ui
 
     public static Color Lighten(Color color, double amount) => Color.FromArgb(color.A,
         (byte)(color.R + (255 - color.R) * amount), (byte)(color.G + (255 - color.G) * amount), (byte)(color.B + (255 - color.B) * amount));
+
+    /// Darkened for text on a light page: by a fifth, or further until it has a contrast of 4.5 with the page.
+    private static Color ReadableOnLight(Color color)
+    {
+        var page = RelativeLuminance(OffWhite) + 0.05;
+        var amount = 0.2;
+        while (amount < 0.8 && page / (RelativeLuminance(Darken(color, amount)) + 0.05) < 4.5) amount += 0.05;
+        return Darken(color, amount);
+    }
 
     public static Color Darken(Color color, double amount) => Color.FromArgb(color.A,
         (byte)(color.R * (1 - amount)), (byte)(color.G * (1 - amount)), (byte)(color.B * (1 - amount)));
