@@ -31,6 +31,8 @@ public sealed class App : Application, IXamlMetadataProvider
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
+        Resources["ContentControlThemeFontFamily"] = Ui.Body;
+        Accent.ApplySurfaces(Resources);
         var launch = Program.Launch;
         var settings = launch.LoadSettings();
         Accent.Apply(Resources, settings);

@@ -46,7 +46,7 @@ public sealed class ThemeBackdrop
 
     public void Render()
     {
-        var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Window);
+        var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Off);
         if (tint == ThemeTint.Off || shell.Model.Projects.Count == 0 && shell.Model.ProjectDraft is null)
         {
             if (lastRenderKey == "off") return;
@@ -80,15 +80,8 @@ public sealed class ThemeBackdrop
 
     public bool SidebarIsDark()
     {
-        var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Window);
+        var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Off);
         if (tint == ThemeTint.Off || (shell.Model.Projects.Count == 0 && shell.Model.ProjectDraft is null)) return Ui.IsDark;
-        return CurrentTheme().Mode switch { ThemeMode.Dark => true, ThemeMode.Light => false, _ => Ui.IsDark };
-    }
-
-    public bool TitleBarIsDark()
-    {
-        var tint = shell.Settings.Choice(SettingKey.ThemeTint, ThemeTint.Window);
-        if (tint != ThemeTint.Window || (shell.Model.Projects.Count == 0 && shell.Model.ProjectDraft is null)) return Ui.IsDark;
         return CurrentTheme().Mode switch { ThemeMode.Dark => true, ThemeMode.Light => false, _ => Ui.IsDark };
     }
 

@@ -202,6 +202,32 @@ public static class Palette
     public static string Title(string token) => token.Length == 0 ? token : char.ToUpperInvariant(token[0]) + token[1..];
 }
 
+/// The color a lane's heading is filled with, the same in light and dark mode.
+public static class LaneColors
+{
+    public const string Ink = "#242222";
+    public const string Amber = "#FFBF66";
+    private const string Lavender = "#BBA0DC";
+
+    /// Lanes of one status share its color, except that the second lane in progress (usually Review) is lavender.
+    public static string Heading(IReadOnlyList<Lane> lanes, Lane lane) => lane.Status switch
+    {
+        TaskStatus.Backlog => "#B3ABA1",
+        TaskStatus.Todo => "#78B0DC",
+        TaskStatus.Done => "#81BFAF",
+        _ => lanes.Where(other => other.Status == TaskStatus.Doing).ElementAtOrDefault(1)?.Id == lane.Id ? Lavender : Amber,
+    };
+
+    /// The same colors for a status icon, dark enough to see on a light page.
+    public static string? Icon(TaskStatus status, bool dark) => status switch
+    {
+        TaskStatus.Todo => dark ? "#78B0DC" : "#1F6095",
+        TaskStatus.Doing => dark ? Amber : "#965200",
+        TaskStatus.Done => dark ? "#81BFAF" : "#1D6C63",
+        _ => null,
+    };
+}
+
 public readonly record struct Hsb(double Hue, double Saturation, double Brightness)
 {
     public static Hsb? FromHex(string hex)

@@ -256,6 +256,34 @@ public class BasicsTests
     }
 
     [Fact]
+    public void LaneHeadingsFollowStatusAndTellTheSecondActiveLaneApart()
+    {
+        var lanes = new List<Lane>
+        {
+            new() { Id = "b", Status = TaskStatus.Backlog },
+            new() { Id = "t", Status = TaskStatus.Todo },
+            new() { Id = "p", Status = TaskStatus.Doing },
+            new() { Id = "r", Status = TaskStatus.Doing },
+            new() { Id = "q", Status = TaskStatus.Doing },
+            new() { Id = "d", Status = TaskStatus.Done },
+        };
+        Assert.Equal(new[] { "#B3ABA1", "#78B0DC", "#FFBF66", "#BBA0DC", "#FFBF66", "#81BFAF" },
+            lanes.Select(lane => LaneColors.Heading(lanes, lane)));
+    }
+
+    [Fact]
+    public void BrandLookIsTheDefaultAndOtherAccentsStay()
+    {
+        var settings = AppSettings.InMemory();
+        Assert.Equal(AccentChoice.Amber, settings.Choice(SettingKey.Accent, AccentChoice.System));
+        Assert.Equal(ThemeTint.Off, settings.Choice(SettingKey.ThemeTint, ThemeTint.Window));
+        Assert.Equal("#FFBF66", AccentChoice.Amber.Hex());
+        Assert.Null(AccentChoice.System.Hex());
+        settings.Set(SettingKey.Accent, AccentChoice.System);
+        Assert.Equal(AccentChoice.System, settings.Choice(SettingKey.Accent, AccentChoice.Amber));
+    }
+
+    [Fact]
     public void DoneDisplayDefaultsToExpandedAndStaysPerProject()
     {
         var settings = AppSettings.InMemory();

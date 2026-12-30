@@ -108,7 +108,7 @@ public sealed class AppSettings
     private static readonly Dictionary<string, JsonNode> Defaults = new()
     {
         [SettingKey.Appearance] = "system",
-        [SettingKey.Accent] = "system",
+        [SettingKey.Accent] = "amber",
         [SettingKey.TintedOverlays] = false,
         [SettingKey.AppIcon] = "columns",
         [SettingKey.AppIconLook] = "light",
@@ -130,14 +130,14 @@ public sealed class AppSettings
         [SettingKey.AutomaticBackups] = true,
         [SettingKey.BackUpAttachments] = true,
         [SettingKey.SwipeBetweenProjects] = true,
-        [SettingKey.ThemeTint] = "window",
+        [SettingKey.ThemeTint] = "off",
         [SettingKey.LiveNotesPreview] = false,
         [SettingKey.SidebarShowsPlanning] = true,
         [SettingKey.InspectorWidth] = Inspector.DefaultWidth,
         [SettingKey.SidebarWidth] = Sidebar.DefaultWidth,
         [SettingKey.FoldedSidebarSections] = "",
         [SettingKey.SidebarAutoHides] = true,
-        [SettingKey.CardStyle] = "glass",
+        [SettingKey.CardStyle] = "solid",
         [SettingKey.PageFrame] = true,
         [SettingKey.PageFrameWidth] = PageFrame.DefaultWidth,
         [SettingKey.PageCornerRadius] = PageFrame.DefaultCornerRadius,
@@ -327,7 +327,7 @@ public sealed class AppSettings
 
 public enum AppAppearance { System, Light, Dark }
 
-public enum AccentChoice { System, Indigo, Blue, Purple, Pink, Red, Orange, Green, Teal, Graphite }
+public enum AccentChoice { System, Amber, Indigo, Blue, Purple, Pink, Red, Orange, Green, Teal, Graphite }
 
 public enum CardDensity { Comfortable, Compact }
 
@@ -362,6 +362,7 @@ public static class SettingTitles
     public static string? Hex(this AccentChoice value) => value switch
     {
         AccentChoice.System => null,
+        AccentChoice.Amber => LaneColors.Amber,
         AccentChoice.Graphite => "#69797E",
         _ => Palette.Hex(SettingsRaw(value)),
     };
