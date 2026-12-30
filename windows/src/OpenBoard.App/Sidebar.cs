@@ -509,6 +509,7 @@ public sealed partial class SidebarView
 
     private string? revealCategory;
     private readonly Dictionary<Button, string> dropTargets = [];
+    private readonly Dictionary<string, Button> folderHeaders = new(StringComparer.OrdinalIgnoreCase);
 
     private void SetAlphabeticalCategories(bool enabled)
     {
@@ -535,52 +536,72 @@ public sealed partial class SidebarView
                 .Id("category-sort-az"));
     }
 
-    private void EnableProjectDrag(Button button, string projectId, string path)
+    private Button? ProjectDropTarget(PointerRoutedEventArgs e)
     {
-        var rows = treeRows;
-        dropTargets[button] = path;
-        // Buttons capture the pointer for a click. Take over only after a vertical drag.
-        uint? pressed = null;
-        double start = 0;
-        Button? target = null;
-        void Reset()
+        var viewport = e.GetCurrentPoint(treeScroll).Position;
+        if (viewport.Y < 0 || viewport.Y > treeScroll.ViewportHeight) return null;
+        var point = e.GetCurrentPoint(treeRows).Position;
+        var buttons = dropTargets.Keys.Where(b => IsVisible(b) && b.ActualHeight > 0).ToList();
+        var hit = ProjectRowDrag.Target(buttons.Select(row => (row.TransformToVisual(treeRows).TransformPoint(default).Y, row.ActualHeight)).ToList(),
+            treeRows.ActualWidth, point.X, point.Y);
+        return hit < 0 ? null : buttons[hit];
+    }
+
+    private readonly List<Button> categoryBoundaries = [];
+    private Button? draggingRow;
+    private readonly record struct SidebarDrop(Button? Row, bool? After = null, Button? Highlight = null);
+
+    private void EnableCategoryDrag(Button header, ProjectTree.Folder folder)
+    {
+        SidebarDrop Target(PointerRoutedEventArgs e)
         {
-            if (target is not null) target.BorderBrush = Ui.Transparent;
-            target = null;
-            pressed = null;
+            var point = e.GetCurrentPoint(treeScroll).Position;
+            if (point.X < 0 || point.X > treeScroll.ActualWidth || point.Y < 0 || point.Y > treeScroll.ViewportHeight)
+                return default;
+            // The final boundary is the fixed Uncategorized header.
+            var centers = categoryBoundaries.Take(categoryBoundaries.Count - 1)
+                .Select(row => row.TransformToVisual(treeScroll).TransformPoint(default).Y + row.ActualHeight / 2);
+            var slot = ProjectRowDrag.CategorySlot(centers, point.Y);
+            return new SidebarDrop(categoryBoundaries[slot], false);
         }
-        button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+
+        void Move(SidebarDrop drop)
         {
-            var point = e.GetCurrentPoint(rows);
-            if (!point.Properties.IsLeftButtonPressed) return;
-            pressed = point.PointerId;
-            start = point.Position.Y;
-        }), true);
-        button.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
+            if (drop.Row is null) return;
+            var source = categoryBoundaries.IndexOf(header);
+            var slot = categoryBoundaries.IndexOf(drop.Row);
+            if (source < 0 || slot < 0) return;
+            var index = ProjectRowDrag.InsertionIndex(source, slot, false);
+            if (index == source) return;
+            tree.ReorderCategory(folder.Name, index);
+            revealCategory = folder.Name;
+            RefreshFolders();
+        }
+
+        EnableRowDrag(header, "category", () => Ui.Columns("auto,*,auto",
+            Ui.Icon("\uE8B7", 15, Ui.TextPrimary).Margin(0, 0, 10, 0),
+            Ui.Text(folder.Name, 13, FontWeights.SemiBold), Ui.Caption(folder.Count.ToString())),
+            Target, Move);
+    }
+
+    private void EnableProjectDrag(Button button, Project project, string path)
+    {
+        var projectId = project.Id;
+        dropTargets[button] = path;
+        SidebarDrop Target(PointerRoutedEventArgs e)
         {
-            if (pressed != e.Pointer.PointerId) return;
-            var point = e.GetCurrentPoint(rows);
-            if (!point.Properties.IsLeftButtonPressed) { Reset(); return; }
-            if (target is null && !ProjectRowDrag.Starts(start, point.Position.Y)) return;
-            var viewport = e.GetCurrentPoint(treeScroll).Position;
-            if (viewport.Y < 20 || viewport.Y > treeScroll.ViewportHeight - 20)
-                treeScroll.ChangeView(null, treeScroll.VerticalOffset + (viewport.Y < 20 ? -12 : 12), null, true);
-            var buttons = dropTargets.Keys.Where(b => IsVisible(b) && b.ActualHeight > 0).ToList();
-            var index = ProjectRowDrag.Target(buttons.Select(row => (row.TransformToVisual(rows).TransformPoint(default).Y, row.ActualHeight)).ToList(),
-                rows.ActualWidth, point.Position.X, point.Position.Y);
-            var next = index < 0 ? null : buttons[index];
-            if (target == next) return;
-            if (target is not null) target.BorderBrush = Ui.Transparent;
-            target = next;
-            if (target is not null && target != button) target.BorderBrush = primaryInk;
-        }), true);
-        button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
+            var drop = ProjectDropTarget(e);
+            if (drop is null || drop == button) return default;
+            var destination = dropTargets[drop];
+            if (!path.Equals(destination, StringComparison.OrdinalIgnoreCase))
+                return new SidebarDrop(drop, Highlight: folderHeaders.GetValueOrDefault(destination));
+            if (drop.Tag is not string other || tree.IsStarred(other) != tree.IsStarred(projectId)) return default;
+            return new SidebarDrop(drop, ProjectRowDrag.InsertAfter(e.GetCurrentPoint(drop).Position.Y, drop.ActualHeight));
+        }
+
+        void Move(SidebarDrop result)
         {
-            if (pressed != e.Pointer.PointerId) return;
-            var drop = target;
-            Reset();
-            if (drop is null || drop == button) return;
-            if (!dropTargets.TryGetValue(drop, out var destination)) return;
+            if (result.Row is not { } drop || !dropTargets.TryGetValue(drop, out var destination)) return;
             if (!destination.Equals(path, StringComparison.OrdinalIgnoreCase))
             {
                 tree.Move(projectId, destination);
@@ -589,11 +610,130 @@ public sealed partial class SidebarView
                 RefreshFolders();
                 return;
             }
-            if (drop.Tag is not string other || tree.IsStarred(other) != tree.IsStarred(projectId)) return;
-            var index = Model.Projects.ToList().FindIndex(p => p.Id == other);
-            if (index >= 0) Model.MoveProject(projectId, index);
+            if (result.After is not bool after || drop.Tag is not string other) return;
+            var projects = Model.Projects.ToList();
+            var source = projects.FindIndex(p => p.Id == projectId);
+            var target = projects.FindIndex(p => p.Id == other);
+            if (source < 0 || target < 0) return;
+            var index = ProjectRowDrag.InsertionIndex(source, target, after);
+            if (index != source) Model.MoveProject(projectId, index);
+        }
+
+        EnableRowDrag(button, "project", () => Ui.Columns("auto,*,auto",
+            Parts.ProjectIcon(project, 15).Margin(0, 0, 10, 0),
+            Ui.Text(project.Name, 14, FontWeights.SemiBold),
+            Ui.Text(project.Key, 11, FontWeights.Medium, Ui.TextSecondary).Margin(8, 0, 0, 0)),
+            Target, Move);
+    }
+
+    private void EnableRowDrag(Button button, string kind, Func<UIElement> ghostContent,
+        Func<PointerRoutedEventArgs, SidebarDrop> target, Action<SidebarDrop> move)
+    {
+        var rows = treeRows;
+        // Keep the button in place for pointer capture and ordinary clicks.
+        uint? pressed = null;
+        Windows.Foundation.Point start = default;
+        Border? ghost = null;
+        Border? insertionLine = null;
+        Button? highlighted = null;
+        void ShowInsertionLine(Button? drop, bool? after)
+        {
+            if (drop is null || after is null)
+            {
+                if (insertionLine is not null) insertionLine.Visibility = Visibility.Collapsed;
+                return;
+            }
+            if (insertionLine is null)
+            {
+                insertionLine = new Border
+                {
+                    Height = 2, Background = Ui.Accent, CornerRadius = new CornerRadius(1),
+                    IsHitTestVisible = false,
+                }.Id($"sidebar-{kind}-insertion");
+                shell.Overlay.Children.Add(insertionLine);
+            }
+            var origin = drop.TransformToVisual(shell.Overlay).TransformPoint(default);
+            insertionLine.Visibility = Visibility.Visible;
+            insertionLine.Width = drop.ActualWidth;
+            Canvas.SetLeft(insertionLine, origin.X);
+            Canvas.SetTop(insertionLine, origin.Y + (after.Value ? drop.ActualHeight : -2));
+        }
+        void HighlightFolder(Button? header)
+        {
+            if (highlighted == header) return;
+            if (highlighted is not null)
+            {
+                highlighted.Background = Ui.Transparent;
+                highlighted.BorderBrush = Ui.Transparent;
+            }
+            highlighted = header;
+            if (header is null) return;
+            header.Background = Ui.Solid(Ui.AccentColor with { A = 0x38 });
+            header.BorderBrush = Ui.Accent;
+        }
+        void Reset()
+        {
+            if (draggingRow == button) draggingRow = null;
+            HighlightFolder(null);
+            if (insertionLine is not null)
+            {
+                shell.Overlay.Children.Remove(insertionLine);
+                insertionLine = null;
+            }
+            if (ghost is not null)
+            {
+                shell.Overlay.Children.Remove(ghost);
+                ghost = null;
+            }
+            pressed = null;
+        }
+        button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            var point = e.GetCurrentPoint(rows);
+            if (!point.Properties.IsLeftButtonPressed) return;
+            pressed = point.PointerId;
+            start = e.GetCurrentPoint(button).Position;
+        }), true);
+        button.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (pressed != e.Pointer.PointerId) return;
+            var point = e.GetCurrentPoint(shell.Overlay);
+            if (!point.Properties.IsLeftButtonPressed) { Reset(); return; }
+            if (ghost is null)
+            {
+                var current = e.GetCurrentPoint(button).Position;
+                if (!ProjectRowDrag.Starts(start.X, current.X) && !ProjectRowDrag.Starts(start.Y, current.Y)) return;
+                ghost = new Border
+                {
+                    Width = button.ActualWidth, Height = button.ActualHeight,
+                    Background = Ui.SolidLayer, BorderBrush = Ui.SurfaceStroke,
+                    BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(12, 0, 8, 0), Opacity = 0.85, IsHitTestVisible = false,
+                    Child = ghostContent(),
+                }.Id($"sidebar-{kind}-ghost");
+                draggingRow = button;
+                shell.Overlay.Children.Add(ghost);
+            }
+            // Follow the original horizontal grab point, leaving the drop row visible.
+            Canvas.SetLeft(ghost, point.Position.X - start.X);
+            Canvas.SetTop(ghost, point.Position.Y + 12);
+            var viewport = e.GetCurrentPoint(treeScroll).Position;
+            var inside = viewport.Y >= 0 && viewport.Y <= treeScroll.ViewportHeight;
+            if (inside && (viewport.Y < 20 || viewport.Y > treeScroll.ViewportHeight - 20))
+                treeScroll.ChangeView(null, treeScroll.VerticalOffset + (viewport.Y < 20 ? -12 : 12), null, true);
+            var drop = target(e);
+            ShowInsertionLine(drop.Row, drop.After);
+            HighlightFolder(drop.Highlight);
+        }), true);
+        button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (pressed != e.Pointer.PointerId) return;
+            var drop = ghost is null ? default : target(e);
+            Reset();
+            if (drop.Row is not null) move(drop);
         }), true);
         button.PointerCanceled += (_, _) => Reset();
+        button.Unloaded += (_, _) => Reset();
         // A release ends the capture too, so its own handler goes first.
         button.PointerCaptureLost += (_, _) => rows.DispatcherQueue.TryEnqueue(Reset);
     }
@@ -674,6 +814,8 @@ public sealed partial class SidebarView
         treeRows.Children.Clear();
         projectRows.Clear();
         dropTargets.Clear();
+        folderHeaders.Clear();
+        categoryBoundaries.Clear();
         projectImport.IsEnabled = !draft;
         projectHeading.Text = FilteringProjects ? $"Projects  {folders!.Count}/{Model.Projects.Count}" : $"Projects  {Model.Projects.Count}";
         if (FilteringProjects && folders!.Count == 0)
@@ -689,6 +831,8 @@ public sealed partial class SidebarView
                 Padding = new Thickness(10, 4, 0, 4),
             }.Id("sidebar-uncategorized").Tip("Drop a project here to remove its category");
             dropTargets[ungrouped] = "";
+            folderHeaders[""] = ungrouped;
+            categoryBoundaries.Add(ungrouped);
             treeRows.Children.Add(ungrouped);
         }
         AddProjects(treeRows, folders, 0);
@@ -715,6 +859,7 @@ public sealed partial class SidebarView
             Describe();
             header.Click += (_, _) =>
             {
+                if (draggingRow == header) return;
                 if (!FilteringProjects) tree.Toggle(folder.Path);
                 closed = !closed;
                 arrow.Glyph = closed ? "\uE76C" : "\uE70D";
@@ -724,9 +869,13 @@ public sealed partial class SidebarView
             header.BorderThickness = new Thickness(1);
             header.BorderBrush = Ui.Transparent;
             dropTargets[header] = folder.Path;
+            folderHeaders[folder.Path] = header;
             if (depth == 0)
             {
                 header.ContextFlyout = CategoryMenu(folder.Name);
+                categoryBoundaries.Add(header);
+                if (!FilteringProjects && !tree.AlphabeticalCategories && folders.Children.Count > 1)
+                    EnableCategoryDrag(header, folder);
                 var more = Ui.IconButton("\uE712", $"Manage {folder.Name}", () => { }, 13)
                     .Id($"category-menu-{folder.Name}");
                 more.Width = 26;
@@ -775,6 +924,7 @@ public sealed partial class SidebarView
                 var row = Ui.Columns("*,auto", Model.RenamingProjectId == project.Id ? RenameField(project) : button, more);
                 button.Click += (_, _) =>
                 {
+                    if (draggingRow == button) return;
                     if (!active || FilteringProjects) { OpenProject(project.Id); return; }
                     var closing = pages.Visibility == Visibility.Visible;
                     collapsedProject = closing ? project.Id : null;
@@ -794,7 +944,7 @@ public sealed partial class SidebarView
                 button.BorderThickness = new Thickness(1);
                 button.BorderBrush = Ui.Transparent;
                 button.ContextFlyout = Parts.ProjectMenu(shell, project);
-                if (!FilteringProjects) EnableProjectDrag(button, project.Id, folder.Path);
+                if (!FilteringProjects) EnableProjectDrag(button, project, folder.Path);
                 if (active)
                 {
                     headerAnchors[project.Id] = row;

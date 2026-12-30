@@ -66,7 +66,7 @@ Headline gaps:
 | Sidebar and keyboard project switching | ✅ ⌃1–9, ⌥⌘←/→, ⌘P list | ✅ named rows, Alt+1–9, Ctrl+Alt+←/→, Ctrl+P inline search | ◐ Alt+1–9 and dots (all shown, no 4-dot scroll window); no prev/next shortcut, no project list |
 | Persistent sidebar project search with keys and open counts | ❌ project list popover | ✅ matches names, keys and folders, including collapsed groups | ❌ |
 | Star projects for quick access | ❌ | ✅ Inline stars, starred projects first in each category and at the top level (Ctrl+D) | ❌ |
-| Collapsible project categories and folders | ❌ | ✅ create, rename and reorder categories, toggle A–Z without losing manual order, drag projects between them, nest folders and remember folding | ❌ |
+| Collapsible project categories and folders | ❌ | ✅ create and rename categories, drag categories and projects with a translucent row and insertion line, highlight destination folders, toggle A–Z without losing manual order, nest folders and remember folding | ❌ |
 | Expandable project navigation with task and decision shortcuts | ❌ | ✅ Board, Tasks, Decisions, Chat, Overview, Modules and Labels | ❌ |
 | Swipe/wheel pager between projects | ✅ trackpad swipe over the sidebar, rubber-band + overscroll "+" page | ✅ horizontal wheel over the sidebar (Shift-wheel anywhere) + overscroll "+" page | ◐ sideways scroll over the sidebar steps one project; no slide, overscroll page, or theme blend |
 | Mouse back/forward buttons switch project | ✅ buttons 3/4 over the sidebar, while swipe switching is on | ✅ XButton1/2 anywhere in the window, always on | ❌ |
