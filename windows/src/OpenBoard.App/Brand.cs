@@ -8,7 +8,7 @@ using Windows.Foundation;
 
 namespace OpenBoard.App;
 
-/// The Jixal Boxx brand: its colors, and the banner behind the title bar.
+/// The look of the app: its colors, and the banner behind the title bar.
 public static class Brand
 {
     public const string Amber = OpenBoard.Core.LaneColors.Amber;

@@ -147,7 +147,7 @@ public static class Ui
     public static readonly FontFamily Icons = new("Segoe Fluent Icons, Segoe MDL2 Assets");
     public static readonly FontFamily Body = new("ms-appx:///Assets/Fonts/Geist.ttf#Geist, Segoe UI Variable Text, Segoe UI");
     public static readonly FontFamily Mono = new("ms-appx:///Assets/Fonts/GeistMono.ttf#Geist Mono, " + MonoFont);
-    /// The brand's title face: the app name, page titles, and work item titles.
+    /// The title face: the app name, page titles, and work item titles.
     public static readonly FontFamily Display = new("ms-appx:///Assets/Fonts/BarlowCondensed-SemiBold.ttf#Barlow Condensed, ms-appx:///Assets/Fonts/BarlowCondensed-SemiBold.ttf#Barlow Condensed SemiBold, Segoe UI");
 
     private static readonly Dictionary<uint, SolidColorBrush> BrushCache = new(64);

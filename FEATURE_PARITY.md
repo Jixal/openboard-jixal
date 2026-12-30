@@ -307,7 +307,7 @@ binary on all three platforms, and the GUIs above simply don't expose them.
   height and hidden with the sidebar; sidebar peek with 350ms grace; AppKit menus as
   fallback when SwiftUI sidebar context menus don't appear; Show in Finder for the data
   file, backups, and connector folders.
-- **Windows:** Jixal Boxx brand look (diagonal banner title bar, bundled fonts, colored lane
+- **Windows:** Its own look (diagonal banner title bar, bundled fonts, colored lane
   headings) with optional theme wash/gradient/grain layering; separate Settings
   *window* (NavigationView) instead of a pane; Keyboard Shortcuts dialog (Ctrl+/); "tinted
   search and menus" experimental overlay tinting; runtime-generated multi-size `.ico` app
